@@ -391,6 +391,8 @@ async def run(config: dict[str, Any]) -> None:
                         if predecessor not in completion:
                             raise ValueError('AgentX 轨迹的前置请求不存在: ' + predecessor)
                         await completion[predecessor]
+                    if event.get('delay_ms'):
+                        await asyncio.sleep(max(0, float(event['delay_ms'])) / 1000)
                     turn_index = event['_sequence']
                     seq = offsets[unit_seq - 1] + turn_index
                     identity = event.get('conversation_id')

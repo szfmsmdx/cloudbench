@@ -71,6 +71,7 @@ def load_tree(index_file, root_id):
                 events.append({'type': 'request', 'conversation_id': identity,
                                'event_id': f'{identity}:{turn_index}',
                                'predecessors': deps.get(identity, {}).get(str(turn_index), []),
+                               'delay_ms': turn.get('delay'),
                                'delta_messages': turn.get('raw_messages') or [],
                                'reset_context': bool(turn.get('reset_context')),
                                'output_tokens': max(1, int(turn.get('max_tokens') or 1)),

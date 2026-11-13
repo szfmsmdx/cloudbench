@@ -13,7 +13,7 @@ class AgentXDatasetTest(unittest.TestCase):
              'turns': [{'raw_messages': [{'role': 'user', 'content': 'first'}], 'max_tokens': 10, 'branch_ids': ['b']},
                        {'raw_messages': [{'role': 'user', 'content': 'next'}], 'max_tokens': 11,
                         'prerequisites': [{'kind': 'spawn_join', 'branch_id': 'b'}]}]},
-            {'session_id': 'root::child', 'branches': [], 'turns': [{'raw_messages': [{'role': 'user', 'content': 'child'}], 'max_tokens': 7}]},
+            {'session_id': 'root::child', 'branches': [], 'turns': [{'raw_messages': [{'role': 'user', 'content': 'child'}], 'max_tokens': 7, 'delay': 125}]},
         ]
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -28,4 +28,5 @@ class AgentXDatasetTest(unittest.TestCase):
             tree = load_tree(directory / 'index.dat', 'root')
         self.assertEqual([e['type'] for e in tree['events']], ['request', 'spawn', 'join', 'request'])
         self.assertEqual(tree['events'][1]['children'][0][0]['output_tokens'], 7)
+        self.assertEqual(tree['events'][1]['children'][0][0]['delay_ms'], 125)
         self.assertEqual(turn_count(tree), 3)
