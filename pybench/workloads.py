@@ -16,6 +16,7 @@ from pybench.datasets import LENGTH_BOUNDS, LENGTH_LABELS, length_distribution, 
 _VERIFIED = {}
 
 CATALOG = {
+    "agentx": {"name": "AgentX 062126 / 256K", "category": "agent", "source": "https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k", "description": "Agent 会话树；按轨迹逐轮输出并保留分支依赖。"},
     "open-swe": {"name": "Open-SWE-Traces", "category": "agent", "source": "https://huggingface.co/datasets/nvidia/Open-SWE-Traces", "description": "编码 Agent 固定轨迹；保留工具定义和逐轮历史，仅测性能。"},
     "swe-smith": {"name": "SWE-smith trajectories", "category": "agent", "source": "https://huggingface.co/datasets/SWE-bench/SWE-smith-trajectories", "description": "SWE-agent 编码轨迹；逐会话顺序回放。"},
     "hotpotqa": {"name": "HotpotQA", "category": "rag", "source": "https://hotpotqa.github.io/", "description": "问题＋官方 distractor 上下文；包含干扰段落。"},
@@ -37,6 +38,12 @@ def catalog(root: Path) -> list[dict[str, Any]]:
     from pybench.raw_workloads import source_info
     result = []
     for key, spec in CATALOG.items():
+        if key == 'agentx':
+            from pybench.agentx_dataset import catalog_entry
+            info = catalog_entry(root)
+            result.append({**spec, **info, 'id': 'public:agentx', 'kind': 'public:agentx',
+                           'distribution': [], 'unit': '会话树'})
+            continue
         data, meta = paths(root, key)
         info = json.loads(meta.read_text(encoding="utf-8")) if data.is_file() and meta.is_file() else {}
         # Completed existing indexes remain readable. Original files are enough
@@ -60,6 +67,9 @@ def catalog(root: Path) -> list[dict[str, Any]]:
 
 def select_for_run(root: Path, kind: str, context: int, output: int, minimum: int, count, seed: int):
     """Freeze selected inputs before any benchmark timing or network request."""
+    if kind == 'public:agentx':
+        from pybench.agentx_dataset import select
+        return select(root, count, seed)
     from pybench.raw_workloads import select_raw
     info = next(d for d in catalog(root) if d['kind'] == kind)
     if info.get('format') == 'raw-source-v1':

@@ -367,6 +367,7 @@ async def run(config: dict[str, Any]) -> None:
             unit = units[unit_seq - 1]
             if 'events' in unit:
                 sequence = 0
+                contexts = {}
                 def assign(events):
                     nonlocal sequence
                     for event in events:
@@ -382,6 +383,12 @@ async def run(config: dict[str, Any]) -> None:
                 async def send_tree(event):
                     turn_index = event['_sequence']
                     seq = offsets[unit_seq - 1] + turn_index
+                    identity = event.get('conversation_id')
+                    if 'delta_messages' in event:
+                        if event.get('reset_context'):
+                            contexts[identity] = []
+                        contexts.setdefault(identity, []).extend(event['delta_messages'])
+                        event['messages'] = list(contexts[identity])
                     item = {**event, 'index': unit['index'], 'source_item_id': unit['id'],
                             'session_id': f"{unit_seq}:{unit['id']}", 'turn_index': turn_index}
                     telemetry.request_started()
