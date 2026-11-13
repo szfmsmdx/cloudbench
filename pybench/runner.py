@@ -23,6 +23,7 @@ import aiohttp
 from pybench.datasets import TRUNCATE_RATIO, load_local_items
 from pybench.protocols import anthropic_output, target_endpoint, target_protocol, request_body
 from pybench.telemetry import RunTelemetry, percentile
+from pybench.trajectory import replay_tree
 from pybench.workloads import hydrate_workload, iter_workload_turns, load_workloads, paths, select_workloads, turn_count
 
 
@@ -315,7 +316,8 @@ async def run(config: dict[str, Any]) -> None:
     # aiohttp limit=0 disables its own connection cap as well as our scheduler's.
     # Uvicorn closes idle keep-alive connections after 5s; reusing one produces
     # spurious "Server disconnected" errors during long benchmark runs.
-    connector = aiohttp.TCPConnector(limit=run_config["concurrency"], force_close=bool(run_config.get("force_close", True)))
+    has_trees = prepared and any('events' in unit for unit in units)
+    connector = aiohttp.TCPConnector(limit=0 if has_trees else run_config["concurrency"], force_close=bool(run_config.get("force_close", True)))
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
         loop = asyncio.get_running_loop()
         run_start = loop.time()
@@ -363,6 +365,30 @@ async def run(config: dict[str, Any]) -> None:
 
         async def replay(unit_seq: int, scheduled_ms: float | None) -> None:
             unit = units[unit_seq - 1]
+            if 'events' in unit:
+                sequence = 0
+                def assign(events):
+                    nonlocal sequence
+                    for event in events:
+                        if event['type'] == 'subagent':
+                            assign(event['events'])
+                        else:
+                            sequence += 1
+                            event['_sequence'] = sequence
+                assign(unit['events'])
+                async def send_tree(event):
+                    turn_index = event['_sequence']
+                    seq = offsets[unit_seq - 1] + turn_index
+                    item = {**event, 'index': unit['index'], 'source_item_id': unit['id'],
+                            'session_id': f"{unit_seq}:{unit['id']}", 'turn_index': turn_index}
+                    telemetry.request_started()
+                    sample = await measure_request(session, config, item, seq, run_start,
+                        scheduled_ms if turn_index == 1 else None,
+                        lambda tokens, output: telemetry.progress(seq, tokens, output))
+                    telemetry.request_finished(sample)
+                    emit({'type': 'sample', 'sample': sample})
+                await replay_tree(unit['events'], send_tree)
+                return
             for turn_index, turn in enumerate(iter_workload_turns(unit), 1):
                 if turn_index > 1 and run_config.get("turn_delay_ms", 0):
                     await asyncio.sleep(run_config["turn_delay_ms"] / 1000)

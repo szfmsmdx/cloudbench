@@ -30,7 +30,7 @@ def target_endpoint(target):
 
 
 def request_body(target, run, item):
-    body = {'model': target['model'], 'messages': item['messages'], 'max_tokens': run['max_tokens'], 'stream': True}
+    body = {'model': target['model'], 'messages': item['messages'], 'max_tokens': item.get('output_tokens', run['max_tokens']), 'stream': True}
     if target_protocol(target) == 'openai':
         if item.get('tools'):
             body['tools'] = item['tools']
