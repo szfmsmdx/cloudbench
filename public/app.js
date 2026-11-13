@@ -55,7 +55,7 @@ function renderDatasetInfo() {
        <div class="dataset-hover"><button type="button" class="dataset-info-trigger" aria-describedby="dataset-distribution-popup">Token 分布 <span aria-hidden="true">ⓘ</span></button>
        <div id="dataset-distribution-popup" class="dataset-popover" role="tooltip"><div class="dataset-popover-title"><strong>输入长度分布${distribution.length ? '' : ' · 未统计'}</strong><span>${distributionCount}</span></div>
        <div class="dataset-histogram">${distribution.length ? distribution.map(row => `<div class="dataset-histogram-row"><span>${escapeHtml(row.range)}</span><span class="dataset-histogram-track" aria-hidden="true"><i style="width:${row.count / largest * 100}%"></i></span><span class="dataset-histogram-value">${fmt(row.count, 0)} · ${fmt(row.percentage, 2)}%</span></div>`).join('') : '尚未对全部记录统计 token 长度，暂无全量分布图。本次选中数据的长度筛选仍在测速前完成。'}</div>
-       <small>${escapeHtml(dataset.length_label || 'Kimi K3 token')} · 1K = 1024</small></div></div></div><p>${escapeHtml(scope)}</p><p>${escapeHtml(dataset.description || '')}${dataset.id === 'public:agentx' ? ' 会话数和并发按会话树计算，QPS 按模型请求计算。' : dataset.category === 'agent' ? ' 条数、QPS和并发按会话计算；逐轮发送原始历史，不执行工具。' : ''}</p>`
+       <small>${escapeHtml(dataset.length_label || 'Kimi K3 token')} · 1K = 1024</small></div></div></div><p>${escapeHtml(scope)}</p><p>${escapeHtml(dataset.description || '')}${dataset.id === 'public:agentx' ? ' QPS 按模型请求计算，并发同时限制活跃会话树和在途模型请求。' : dataset.category === 'agent' ? ' 条数、QPS和并发按会话计算；逐轮发送原始历史，不执行工具。' : ''}</p>`
     : '选择已准备的数据集后显示长度分布。公开数据准备方式见 README。';
   renderMode();
 }
@@ -65,7 +65,7 @@ function renderMode() {
   const agentx = $('#run-dataset').value === 'public:agentx';
   $('#async-fields').hidden = !isAsync;
   $('#traffic-note').textContent = isAsync
-    ? agentx ? 'QPS 限制所有会话合计的模型请求发送速率；最大并发限制活跃会话树数。' : `QPS按${agent ? '会话启动' : '请求'}计算；QPS=0尽快发起。最大并发留空不限制；填写后限制${agent ? '活跃会话数，同会话逐轮等待完成' : '在途请求数'}。${agent ? '同会话始终逐轮执行。' : ''}`
+    ? agentx ? 'QPS 限制所有会话合计的模型请求发送速率；最大并发同时限制活跃会话树和在途模型请求。' : `QPS按${agent ? '会话启动' : '请求'}计算；QPS=0尽快发起。最大并发留空不限制；填写后限制${agent ? '活跃会话数，同会话逐轮等待完成' : '在途请求数'}。${agent ? '同会话始终逐轮执行。' : ''}`
     : `同步模式串行发送${agent ? '会话，同会话逐轮回放' : '请求'}，不设置目标 QPS。`;
   document.querySelectorAll('.mode-choice').forEach(el => el.classList.toggle('selected', el.querySelector('input').checked));
 }

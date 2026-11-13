@@ -347,7 +347,7 @@ async def run(config: dict[str, Any]) -> None:
         run_start = loop.time()
         emit({"type": "start", "started_at": utc_now()})
         telemetry = RunTelemetry(run_start)
-        limiter = RequestLimiter(run_config.get('request_rate') or 0, run_config['request_count']) if kind == 'public:agentx' else None
+        limiter = RequestLimiter(run_config.get('request_rate') or 0, run_config['request_count'], run_config['concurrency']) if kind == 'public:agentx' else None
 
         def record_tick(final: bool = False) -> None:
             emit({"type": "tick", "point": {**telemetry.snapshot(loop.time(), final), "recorded_at": utc_now()}})

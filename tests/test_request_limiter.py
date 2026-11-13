@@ -38,3 +38,19 @@ class RequestLimiterTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(b-a >= .045 for a,b in zip(times,times[1:])))
         self.assertEqual(len([event for event in events if event['type']=='sample']), 5)
         self.assertEqual(events[-1]['type'], 'done')
+
+    async def test_inflight_requests_respect_cap(self):
+        limiter = RequestLimiter(0, 8, max_inflight=2)
+        active = 0
+        peak = 0
+        async def send(_seq, _scheduled):
+            nonlocal active, peak
+            await limiter.acquire()
+            active += 1
+            peak = max(peak, active)
+            await asyncio.sleep(.02)
+            active -= 1
+            limiter.finish()
+        await asyncio.wait_for(schedule_requests(20, 'async', 0, 8, send, stop_event=limiter.done), 3)
+        self.assertEqual(limiter.completed, 8)
+        self.assertEqual(peak, 2)
