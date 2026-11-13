@@ -170,6 +170,13 @@ function renderRun(data) {
     metric('卡时成本', s.hardware_hourly_cost == null ? '—' : fmt(s.hardware_hourly_cost, 4), `${run.gpu_currency || ''}/h`, run.gpu_count ? `${run.gpu_count} 张 GPU` : '填写 GPU 数量和单价'),
     metric('本次硬件成本', s.hardware_run_cost == null ? '—' : fmt(s.hardware_run_cost, 6), run.gpu_currency || '', s.hardware_run_cost == null ? '填写 GPU 数量和单价' : s.hardware_per_1m_output == null ? '尚无输出 token 数据' : `每百万输出 token：${fmt(s.hardware_per_1m_output, 2)}`)
   ].join('');
+  if (data.gpu_metrics?.length) {
+    const gpu = data.gpu_metrics;
+    const mean = name => { const values = gpu.filter(x => x.metric.__name__ === name).map(x => Number(x.value[1])); return values.length ? values.reduce((a,b) => a+b, 0) / values.length : null; };
+    const used = mean('cloudbench_gpu_memory_used_bytes'), total = mean('cloudbench_gpu_memory_total_bytes');
+    const util = mean('cloudbench_gpu_utilization_percent');
+    $('#result-metrics').insertAdjacentHTML('beforeend', metric('GPU 显存 · 平均', used == null ? '—' : fmt(used / 1073741824), 'GiB/卡', total == null ? '' : `每卡总量 ${fmt(total / 1073741824)} GiB`) + metric('GPU 利用率 · 平均', util == null ? '—' : fmt(util), '%', '实时采样'));
+  }
   let note = 'TTFT 为客户端观测的首个有效输出片段；TPOT 需服务端返回输出 token 用量。ITL 为客户端相邻有效流式输出片段的间隔，汇总成功请求中的全部间隔；一个片段可能包含多个 token，网络缓冲可能影响结果。';
   note += run.dataset_id === 'public:agentx' ? ' 按轨迹中各请求的输出长度回放。' : run.ignore_eos ? ` 忽略 EOS，固定输出 ${run.max_tokens} token。` : ` 自然 EOS，输出上限 ${run.max_tokens} token。`;
   if (run.chat_template_kwargs?.enable_thinking === false) note += ' 本次请求已显式关闭思考。';

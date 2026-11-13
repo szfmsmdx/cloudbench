@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+import aiohttp
 from aiohttp import web
 
 from pybench.connection import connect
@@ -354,6 +355,11 @@ class CloudBench:
         context_limit = number(body.get("max_input_tokens") or 131072, "模型上下文上限", 2048, 4194304, True)
         output_limit = number(body.get("max_tokens"), "最大输出 token", 1, 8192, True)
         minimum = number(body.get("min_input_tokens") or 0, "最短输入 token", 0, context_limit - 1, True)
+        if dataset["kind"] == "public:agentx":
+            if context_limit < 262144 or minimum:
+                raise ApiError("AgentX 需要至少 256K 上下文，且最短输入设为 0")
+            if not body.get("ignore_eos"):
+                raise ApiError("AgentX 按轨迹输出长度回放，请启用忽略 EOS")
         seed = 42 if body.get("seed") in (None, "") else number(body["seed"], "随机种子", 0, 4294967295, True)
         timeout = number(120 if body.get("request_timeout") in (None, "") else body["request_timeout"], "单请求超时", 1, 7200)
         turn_delay = number(body.get("turn_delay_ms") or 0, "轮间等待", 0, 60000)
@@ -509,8 +515,18 @@ class CloudBench:
         run = self.read_run(request.match_info["id"])
         samples = self.samples(run["id"])
         public_samples = [{k: v for k, v in sample.items() if k != "itl_gaps_json"} for sample in samples]
+        gpu_metrics = []
+        monitor_host = os.environ.get('CLOUDBENCH_GPU_MONITOR_HOST')
+        if run['status'] == 'running' and monitor_host and urlsplit(run['base_url']).hostname == monitor_host:
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2)) as session:
+                    async with session.get('http://127.0.0.1:9090/api/v1/query',
+                            params={'query': '{__name__=~"cloudbench_gpu_.*"}'}) as response:
+                        gpu_metrics = (await response.json())['data']['result']
+            except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError):
+                pass
         return json_response({"run": {key: value for key, value in run.items() if key != "prompt"}, "samples": public_samples,
-                              "timeline": self.timeline(run["id"]), "summary": summarize(run, samples)})
+                              "timeline": self.timeline(run["id"]), "summary": summarize(run, samples), 'gpu_metrics': gpu_metrics})
 
     def stop(self, active: ActiveRun) -> None:
         active.cancelled = True
