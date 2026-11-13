@@ -17,6 +17,7 @@ def catalog_entry(root):
     index = json.loads(path.read_text(encoding='utf-8'))
     roots = [identity for identity in index['conversation_ids'] if '::' not in identity]
     return {'ready': bool(roots) and path.with_name('counts.json').is_file() and path.with_name('dependencies.json').is_file(), 'item_count': len(roots), 'source_total': 393,
+            'complete': len(roots) == 393, 'scope': '全部 393 条' if len(roots) == 393 else f'已转换 {len(roots)} 条',
             'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
             'tokenizer': 'moonshotai/Kimi-K3', 'sampling': 'seeded shuffle',
             'length_label': 'AgentX 合成轨迹缓存', 'format': 'agentx-mmap-v1'}
