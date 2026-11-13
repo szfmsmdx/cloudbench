@@ -60,3 +60,21 @@ class RequestLimiterTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(schedule_requests(20, 'async', 0, 8, send, stop_event=limiter.done), 3)
         self.assertEqual(limiter.completed, 8)
         self.assertEqual(peak, 2)
+
+    async def test_session_qps_paces_trees_not_each_request(self):
+        calls = []
+        async def measure(_session, _config, item, seq, _start, _scheduled, _progress):
+            calls.append((item['source_item_id'], asyncio.get_running_loop().time()))
+            return {'seq':seq,'status':'ok','completion_tokens':1,'ttft_ms':1,'e2e_ms':2}
+        units = [{'id':str(i),'index':i,'events':[
+            {'type':'request','messages':[{'role':'user','content':'a'}]},
+            {'type':'request','messages':[{'role':'user','content':'b'}]},
+        ]} for i in range(2)]
+        config={'target':{'base_url':'http://localhost','model':'m'},
+                'run':{'mode':'async','qps_scope':'session','request_rate':20,'concurrency':2,'request_count':4},
+                'dataset':{'kind':'public:agentx','selected':units}}
+        with patch('pybench.runner.measure_request', measure), patch('pybench.runner.emit'):
+            await asyncio.wait_for(run(config), 3)
+        self.assertEqual([x[0] for x in calls], ['0','0','1','1'])
+        self.assertGreaterEqual(calls[2][1]-calls[0][1], .045)
+        self.assertLess(calls[1][1]-calls[0][1], .04)

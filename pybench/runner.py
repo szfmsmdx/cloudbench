@@ -348,7 +348,8 @@ async def run(config: dict[str, Any]) -> None:
         run_start = loop.time()
         emit({"type": "start", "started_at": utc_now()})
         telemetry = RunTelemetry(run_start)
-        limiter = RequestLimiter(run_config.get('request_rate') or 0, run_config['request_count'], run_config['concurrency']) if kind == 'public:agentx' else None
+        request_qps = kind == 'public:agentx' and run_config.get('qps_scope', 'request') == 'request'
+        limiter = RequestLimiter((run_config.get('request_rate') or 0) if request_qps else 0, run_config['request_count'], run_config['concurrency']) if kind == 'public:agentx' else None
 
         def record_tick(final: bool = False) -> None:
             emit({"type": "tick", "point": {**telemetry.snapshot(loop.time(), final), "recorded_at": utc_now()}})
@@ -463,7 +464,7 @@ async def run(config: dict[str, Any]) -> None:
             await schedule_requests(
                 len(units) if prepared else run_config["request_count"],
                 run_config["mode"],
-                0 if limiter else run_config.get("request_rate"),
+                0 if request_qps else run_config.get("request_rate"),
                 run_config["concurrency"],
                 replay if prepared else send,
                 stop_event=limiter.done if limiter else None,

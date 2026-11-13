@@ -350,6 +350,9 @@ class CloudBench:
         if mode not in {"sync", "async"}:
             raise ApiError("请选择同步或异步模式")
         qps = number(body.get("request_rate"), "目标 QPS", 0, 1000) if mode == "async" else None
+        agentx_qps_scope = body.get('agentx_qps_scope') or 'session'
+        if dataset['kind'] == 'public:agentx' and agentx_qps_scope not in ('session', 'request'):
+            raise ApiError('请选择 AgentX 会话树或请求 QPS')
         if mode == "async" and body.get("arrival_pattern") not in {None, "", "fixed", "burst"}:
             raise ApiError("当前仅支持固定间隔或 QPS=0 突发模式")
         context_limit = number(body.get("max_input_tokens") or 131072, "模型上下文上限", 2048, 4194304, True)
@@ -404,7 +407,7 @@ class CloudBench:
             "chat_template_kwargs": json.dumps(chat_template_kwargs, ensure_ascii=False) if chat_template_kwargs is not None else None,
             "truncate_ratio": truncate_ratio, "force_close": int(force_close),
             "dataset_snapshot": json.dumps({**{k: dataset.get(k) for k in ("sha256", "tokenizer", "length_label", "prepared_at", "sampling", "source", "offset", "max_turns")},
-                                            **({'qps_scope': 'request'} if dataset['kind'] == 'public:agentx' else {})}, ensure_ascii=False),
+                                            **({'qps_scope': agentx_qps_scope} if dataset['kind'] == 'public:agentx' else {})}, ensure_ascii=False),
             "include_usage": 0 if body.get("include_usage") is False else 1,
             "dataset_id": dataset["id"], "dataset_name": dataset["name"], "mode": mode,
             "request_rate": qps, "arrival_pattern": ("burst" if qps == 0 else "fixed") if mode == "async" else None,
@@ -459,6 +462,8 @@ class CloudBench:
                 if "selected" in dataset:
                     config["dataset"]["selected"] = dataset["selected"]
                 config["run"]["include_usage"] = bool(run["include_usage"])
+                if run['dataset_id'] == 'public:agentx':
+                    config['run']['qps_scope'] = json.loads(run['dataset_snapshot']).get('qps_scope', 'session')
                 if run.get("chat_template_kwargs") is not None:
                     config["run"]["chat_template_kwargs"] = json.loads(run["chat_template_kwargs"])
                 process.stdin.write(json.dumps(config, ensure_ascii=False).encode("utf-8"))
