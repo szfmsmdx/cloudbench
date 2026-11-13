@@ -372,7 +372,10 @@ async def run(config: dict[str, Any]) -> None:
                     for event in events:
                         if event['type'] == 'subagent':
                             assign(event['events'])
-                        else:
+                        elif event['type'] == 'spawn':
+                            for child in event['children']:
+                                assign(child)
+                        elif event['type'] == 'request':
                             sequence += 1
                             event['_sequence'] = sequence
                 assign(unit['events'])

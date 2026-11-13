@@ -138,7 +138,9 @@ def _file_hash(stream):
 def turn_count(unit):
     if 'events' in unit:
         def count(events):
-            return sum(count(event['events']) if event['type'] == 'subagent' else 1 for event in events)
+            return sum(count(event['events']) if event['type'] == 'subagent' else
+                       sum(count(child) for child in event['children']) if event['type'] == 'spawn' else
+                       1 if event['type'] == 'request' else 0 for event in events)
         return count(unit['events'])
     return unit["turn_count"] if "turn_count" in unit else len(unit["turns"])
 
