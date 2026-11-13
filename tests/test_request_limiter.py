@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import patch
-from pybench.request_limiter import RequestLimiter
+from pybench.request_limiter import RequestLimiter, RequestLimitReached
 from pybench.runner import schedule_requests, run
 
 
@@ -10,7 +10,10 @@ class RequestLimiterTest(unittest.IsolatedAsyncioTestCase):
         limiter = RequestLimiter(20, 3)
         times = []
         async def send(_seq, _scheduled):
-            await limiter.acquire()
+            try:
+                await limiter.acquire()
+            except RequestLimitReached:
+                return
             times.append(asyncio.get_running_loop().time())
             await asyncio.sleep(.01)
             limiter.finish()
@@ -45,7 +48,10 @@ class RequestLimiterTest(unittest.IsolatedAsyncioTestCase):
         peak = 0
         async def send(_seq, _scheduled):
             nonlocal active, peak
-            await limiter.acquire()
+            try:
+                await limiter.acquire()
+            except RequestLimitReached:
+                return
             active += 1
             peak = max(peak, active)
             await asyncio.sleep(.02)

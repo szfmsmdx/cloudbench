@@ -2,6 +2,10 @@
 import asyncio
 
 
+class RequestLimitReached(Exception):
+    pass
+
+
 class RequestLimiter:
     def __init__(self, qps, limit, max_inflight=0):
         self.qps = qps
@@ -28,7 +32,7 @@ class RequestLimiter:
                     self.next_at = loop.time() + (1 / self.qps if self.qps else 0)
                     return
             await self.done.wait()
-            raise asyncio.CancelledError
+            raise RequestLimitReached
         except BaseException:
             if self.slots:
                 self.slots.release()

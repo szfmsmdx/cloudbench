@@ -24,7 +24,7 @@ from pybench.datasets import TRUNCATE_RATIO, load_local_items
 from pybench.protocols import anthropic_output, target_endpoint, target_protocol, request_body
 from pybench.telemetry import RunTelemetry, percentile
 from pybench.trajectory import replay_tree
-from pybench.request_limiter import RequestLimiter
+from pybench.request_limiter import RequestLimiter, RequestLimitReached
 from pybench.workloads import hydrate_workload, iter_workload_turns, load_workloads, paths, select_workloads, turn_count
 
 
@@ -303,8 +303,9 @@ async def schedule_requests(
         if stop_task:
             group = asyncio.gather(*pending)
             done, _ = await asyncio.wait({group, stop_task}, return_when=asyncio.FIRST_COMPLETED)
-            if stop_task in done and not group.done():
-                group.cancel()
+            if stop_task in done:
+                if not group.done():
+                    group.cancel()
                 await asyncio.gather(group, return_exceptions=True)
             else:
                 await group
@@ -440,7 +441,10 @@ async def run(config: dict[str, Any]) -> None:
                         limiter.finish()
                     if event.get('event_id'):
                         completion[event['event_id']].set_result(None)
-                await replay_tree(unit['events'], send_tree)
+                try:
+                    await replay_tree(unit['events'], send_tree)
+                except RequestLimitReached:
+                    pass
                 return
             for turn_index, turn in enumerate(iter_workload_turns(unit), 1):
                 if turn_index > 1 and run_config.get("turn_delay_ms", 0):
