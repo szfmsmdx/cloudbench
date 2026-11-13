@@ -64,7 +64,7 @@ class Quality:
         ApiError, body_json, number, json_response = (self.api.ApiError, self.api.body_json,
                                                     self.api.number, self.api.json_response)
         body = await body_json(request)
-        if self.tasks or self.owner.active or getattr(self.owner, 'preparing', False):
+        if self.tasks or self.owner.active or self.owner.agentx.tasks or getattr(self.owner, 'preparing', False):
             raise ApiError('已有测试正在运行，请等待或停止', 409)
         target = self.owner.one('SELECT * FROM targets WHERE id=?', (body.get('target_id'),))
         if target is None:

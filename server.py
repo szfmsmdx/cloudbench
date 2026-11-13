@@ -23,6 +23,7 @@ from pybench.datasets import TRUNCATE_RATIO, eligible_count, length_distribution
 from pybench.workloads import catalog, select_for_run, turn_count
 from pybench.results import TIMELINE_COLUMNS, csv_bytes, export_csv, summarize, utc_now
 from pybench.quality import Quality
+from pybench.agentx import AgentX
 from pybench.secrets import CredentialStore
 
 ROOT = Path(__file__).resolve().parent
@@ -188,8 +189,11 @@ class CloudBench:
         self.credentials: dict[str, str] = self.credential_store.loaded
         self.active: dict[str, ActiveRun] = {}
         self.quality = Quality(self)
+        self.agentx = AgentX(self)
         self.app = web.Application(middlewares=[errors], client_max_size=1_000_000)
         self.app.add_routes([
+            web.get("/api/agentx", self.agentx.list_runs), web.post("/api/agentx", self.agentx.create),
+            web.get("/api/agentx/{id}", self.agentx.get), web.post("/api/agentx/{id}/cancel", self.agentx.cancel),
             web.get("/api/state", self.state), web.post("/api/targets", self.create_target),
             web.get('/api/quality', self.quality.list_runs), web.post('/api/quality', self.quality.create),
             web.get('/api/quality/{id}', self.quality.get),
@@ -325,7 +329,7 @@ class CloudBench:
         return json_response(price, 201)
 
     async def create_run(self, request: web.Request) -> web.Response:
-        if self.active or self.quality.tasks or getattr(self, 'preparing', False):
+        if self.active or self.quality.tasks or self.agentx.tasks or getattr(self, 'preparing', False):
             raise ApiError("已有测试正在运行，请等待或取消", 409)
         body = await body_json(request)
         target = self.one("SELECT * FROM targets WHERE id=?", (body.get("target_id"),))
@@ -536,6 +540,10 @@ class CloudBench:
 
     async def close(self, app: web.Application) -> None:
         await self.quality.close()
+        agentx_tasks = list(self.agentx.tasks.values())
+        for task in agentx_tasks:
+            task.cancel()
+        await asyncio.gather(*agentx_tasks, return_exceptions=True)
         active_runs = list(self.active.values())
         for active in active_runs:
             self.stop(active)

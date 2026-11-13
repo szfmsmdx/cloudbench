@@ -1,5 +1,15 @@
 # CloudBench
 
+## AgentX 官方 Harness
+
+“模型端点”页新增 AgentX 流程试跑，使用独立环境中的 `agentx-harness==1.0.7` 回放公开的 `semianalysis_cc_traces_weka_062126_256k`。CloudBench 管理任务、凭据、停止及历史记录；官方 Harness 负责合成输入和子 Agent 调度。首次运行下载约 569 MB trace，缓存保存在 `data/agentx/cache`。
+
+环境变量 `CLOUDBENCH_AGENTX_BIN` 指定独立环境的 agentx 可执行文件，`CLOUDBENCH_AGENTX_DATA` 指定缓存与产物目录；独立环境需要 Python 3.11–3.13。默认使用 HF 镜像，可通过 `CLOUDBENCH_AGENTX_HF_ENDPOINT` 修改。Tokenizer 可以填写本地目录，避免首次在线下载。
+
+当前入口为流程验证：会话并发 1、每请求输出上限 128、关闭思考、允许自然 EOS，实际请求总上限包含预热。代理到达上限后不再转发请求；Harness 在达到上限或 120 秒测量窗口结束后停止。结果明确标记 `submission_valid=false`，不能作为正式 AgentX 榜单成绩。官方模型性能测试仍需采用完整时长与输出设置。
+
+API：`POST /api/agentx` 接收 `target_id`、`tokenizer`、`request_count`；`GET /api/agentx` 列出历史，`GET /api/agentx/{id}` 返回逐请求结果与日志尾部，`POST /api/agentx/{id}/cancel` 停止任务。支持 OpenAI Chat Completions；DeepSeek 官方已有 Anthropic 端点会复用凭据连接其 OpenAI 接口。密钥只由本地代理使用，不放入 Harness 参数、环境变量或产物。
+
 本地运行的 OpenAI / Anthropic 兼容接口压测工具。网页服务、管理 API、数据库、压测和测试全部使用 Python。浏览器页面使用原生 HTML/CSS/JavaScript，无构建步骤。
 
 | 路径 | 用途 |

@@ -10,6 +10,7 @@
   <script src="/charts.js?v=20261104" defer></script>
   <script src="/app.js?v=20261104" defer></script>
   <script src="/quality.js?v=20261104" defer></script>
+  <script src="/agentx.js" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -79,7 +80,7 @@
           <p id="target-connection-status" class="field-note" role="status" aria-live="polite"></p>
           <button class="primary" type="submit">连接并识别 <span>↗</span></button>
         </form></div><div class="panel targets-panel"><div class="panel-heading"><span class="overline">SAVED CONNECTIONS</span><h3>已保存端点 <span class="title-count" id="target-count">0</span></h3></div><div id="target-list" class="target-list"></div></div></div>
-        <div class="panel run-panel" id="run-panel">
+        <div class="panel form-panel"><div class="panel-heading"><h3>AgentX · 官方 Harness 流程试跑</h3><p>回放公开 256K trace，保留官方分支调度。请求上限包含预热；输出最多 128 token，结果仅用于验证流程。</p></div><form id="agentx-form" class="form"><label>目标端点<select id="agentx-target" required></select></label><label>Tokenizer 路径或 Hugging Face ID<input id="agentx-tokenizer" required value="/home/ubuntu/cloudbench/datasets/tokenizers/deepseek-v4-flash"></label><label>总请求上限（含预热）<input id="agentx-count" type="number" min="1" max="1000" value="10" required></label><button class="primary">运行 AgentX</button></form><p id="agentx-status"></p><button id="agentx-stop" class="ghost" hidden>停止 AgentX</button><pre id="agentx-result" style="white-space:pre-wrap;max-height:400px;overflow:auto"></pre><div id="agentx-history"></div></div><div class="panel run-panel" id="run-panel">
           <div class="panel-heading run-heading"><div><span class="overline">02 / BENCHMARK</span><h3>创建测试</h3><p>选择工作负载，再设置请求到达方式与并发上限。</p></div><span class="pill"><span class="pill-dot"></span> 流式测量</span></div>
           <form id="run-form" class="form run-form">
             <div class="field-row three"><label>目标端点<select name="target_id" id="run-target" required><option value="">请选择端点</option></select></label><label>价格版本 <span class="optional">可选</span><select name="price_id" id="run-price"><option value="">不计算 token 费用</option></select></label><label>输出上限 / tokens<input name="max_tokens" type="number" min="1" max="8192" value="128" required></label></div>
