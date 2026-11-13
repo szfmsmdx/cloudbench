@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import signal
 import sys
 import time
@@ -51,6 +52,21 @@ class AgentX:
             with path.open('rb') as stream:
                 stream.seek(max(0, path.stat().st_size - 12000))
                 run['log_tail'] = stream.read().decode('utf-8', errors='replace')
+        if run.get('mode') == 'official':
+            results = self.directory / run['id'] / 'artifacts' / 'profile_export.jsonl'
+            if results.is_file():
+                with results.open('rb') as stream:
+                    run['completed_requests'] = sum(1 for line in stream if line.strip())
+            run['elapsed_seconds'] = max(0, int((__import__('datetime').datetime.now(__import__('datetime').timezone.utc) - __import__('datetime').datetime.fromisoformat(run['started_at'].replace('Z', '+00:00'))).total_seconds()))
+            if run['status'] == 'running':
+                try:
+                    parsed = urlsplit(run['endpoint'])
+                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2)) as session:
+                        async with session.get(f'{parsed.scheme}://{parsed.netloc}/metrics') as response:
+                            data = await response.text() if response.status == 200 else ''
+                    run['metrics'] = [line for line in data.splitlines() if not line.startswith('#') and re.search(r'sglang:.*(running_reqs|queue|token_usage|cache_hit|mamba)', line)][:30]
+                except (aiohttp.ClientError, asyncio.TimeoutError, KeyError):
+                    run['metrics'] = []
         return self.api.json_response(run)
 
     async def cancel(self, request):
@@ -74,6 +90,19 @@ class AgentX:
         if target.get('protocol') == 'anthropic' and parsed.hostname != 'api.deepseek.com':
             raise self.api.ApiError('AgentX 需要 OpenAI Chat Completions 端点')
         endpoint = 'https://api.deepseek.com/chat/completions' if parsed.hostname == 'api.deepseek.com' else target.get('endpoint_url') or target['base_url']
+        if body.get('mode') == 'official':
+            if target.get('protocol') != 'openai' or self.owner.credentials.get(target['id']):
+                raise self.api.ApiError('正式回放需要无需密钥的 OpenAI 兼容端点')
+            tokenizer = self.api.required_string(body.get('tokenizer'), 'Tokenizer', 500)
+            concurrency = self.api.number(body.get('concurrency', 4), '会话树并发', 1, 64, True)
+            duration = self.api.number(body.get('duration', 1800), '测量时长', 900, 7200, True)
+            entries = self.api.number(body.get('entries', 16), '源轨迹数', concurrency, 393, True)
+            run = dict(id=str(uuid.uuid4()), target_name=target['name'], model=target['model'], mode='official', status='running', started_at=utc_now(), finished_at=None,
+                       sent=0, samples=[], tokenizer=tokenizer, endpoint=endpoint, dataset='semianalysis_cc_traces_weka_062126_256k', concurrency=concurrency,
+                       duration=duration, entries=entries, completed_requests=0, note='官方 Harness 回放；实际选用前 N 条符合条件的轨迹', error=None)
+            self.save(run)
+            self.tasks[run['id']] = asyncio.create_task(self.execute_official(run, endpoint))
+            return self.api.json_response({'id': run['id']}, 202)
         count = self.api.number(body.get('request_count', 10), '总请求上限（包含预热）', 1, 1000, True)
         tokenizer = self.api.required_string(body.get('tokenizer'), 'Tokenizer', 500)
         run = dict(id=str(uuid.uuid4()), target_name=target['name'], model=target['model'], status='running', started_at=utc_now(), finished_at=None,
@@ -82,6 +111,46 @@ class AgentX:
         self.save(run)
         self.tasks[run['id']] = asyncio.create_task(self.execute(run, endpoint, self.owner.credentials.get(target['id'], '')))
         return self.api.json_response({'id': run['id']}, 202)
+
+    async def execute_official(self, run, endpoint):
+        directory = self.directory / run['id']
+        directory.mkdir()
+        process = None
+        try:
+            parsed = urlsplit(endpoint)
+            url = f'{parsed.scheme}://{parsed.netloc}'
+            args = [self.executable, 'profile', '--scenario', 'inferencex-agentx-mvp', '--url', url, '--endpoint', parsed.path,
+                    '--model', run['model'], '--tokenizer', run['tokenizer'], '--tokenizer-trust-remote-code',
+                    '--public-dataset', run['dataset'], '--max-context-length', '262144', '--num-dataset-entries', str(run['entries']),
+                    '--concurrency', str(run['concurrency']), '--benchmark-duration', str(run['duration']), '--random-seed', '42',
+                    '--use-server-token-count', '--output-artifact-dir', str(directory / 'artifacts'), '--ui', 'simple']
+            env = {**os.environ, 'XDG_CACHE_HOME': str(self.directory / 'cache'), 'HF_HOME': str(self.directory / 'cache/huggingface'),
+                   'AIPERF_DATASET_MMAP_CACHE_DIR': str(self.directory / 'cache/mmap'), 'HF_ENDPOINT': os.environ.get('CLOUDBENCH_AGENTX_HF_ENDPOINT', 'https://hf-mirror.com')}
+            with (directory / 'harness.log').open('wb') as log:
+                process = await asyncio.create_subprocess_exec(*args, stdout=log, stderr=log, start_new_session=os.name != 'nt', env=env)
+                self.processes[run['id']] = process
+                await process.wait()
+            run['exit_code'] = process.returncode
+            run['status'] = 'completed' if process.returncode == 0 else 'error'
+            if process.returncode:
+                run['error'] = f'Harness 退出码 {process.returncode}，请查看日志'
+        except asyncio.CancelledError:
+            run['status'] = 'cancelled'
+        except Exception as exc:
+            run.update(status='error', error=str(exc))
+        finally:
+            if process and process.returncode is None:
+                if os.name != 'nt': os.killpg(process.pid, signal.SIGTERM)
+                else: process.terminate()
+                try: await asyncio.wait_for(process.wait(), 10)
+                except asyncio.TimeoutError:
+                    if os.name != 'nt': os.killpg(process.pid, signal.SIGKILL)
+                    else: process.kill()
+                    await process.wait()
+            run['finished_at'] = utc_now()
+            self.save(run)
+            self.tasks.pop(run['id'], None)
+            self.processes.pop(run['id'], None)
 
     async def execute(self, run, endpoint, key):
         proxy_runner = None
