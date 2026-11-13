@@ -193,7 +193,7 @@ function renderRun(data) {
   if (run.dataset_id?.startsWith('public:')) {
     const snapshot = JSON.parse(run.dataset_snapshot || '{}');
     note += ` 长度口径：${snapshot.length_label || '未知'}；实际token以服务端usage为准。`;
-    if (run.unit_count !== run.request_count) note += run.dataset_id === 'public:agentx' ? ' AgentX QPS 按模型请求统计。' : ' 固定轨迹仅测性能，生成结果不接入后续历史；到达率按会话首轮统计。';
+    if (run.unit_count !== run.request_count) note += run.dataset_id === 'public:agentx' && snapshot.qps_scope === 'request' ? ' AgentX QPS 按模型请求统计。' : ' 固定轨迹仅测性能，生成结果不接入后续历史；到达率按会话首轮统计。';
   }
   if (s.cache_hit_rate == null) note += ' 当前端点未提供可用的缓存 token 用量，命中率显示未知。';
   if (s.estimated_cost == null && run.price_snapshot) note += ' 费用信息不完整，暂不计算总价。';

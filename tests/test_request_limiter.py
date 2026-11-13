@@ -1,7 +1,8 @@
 import asyncio
 import unittest
+from unittest.mock import patch
 from pybench.request_limiter import RequestLimiter
-from pybench.runner import schedule_requests
+from pybench.runner import schedule_requests, run
 
 
 class RequestLimiterTest(unittest.IsolatedAsyncioTestCase):
@@ -18,3 +19,22 @@ class RequestLimiterTest(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(times[1] - times[0], .045)
         self.assertGreaterEqual(times[2] - times[1], .045)
         self.assertEqual(limiter.completed, 3)
+
+    async def test_agentx_runner_caps_requests_across_trees(self):
+        times, events = [], []
+        async def measure(_session, _config, _item, seq, _start, _scheduled, _progress):
+            times.append(asyncio.get_running_loop().time())
+            return {'seq': seq, 'status': 'ok', 'completion_tokens': 1, 'ttft_ms': 1, 'e2e_ms': 2}
+        units = [{'id': str(i), 'index': i, 'events': [
+            {'type': 'request', 'messages': [{'role': 'user', 'content': 'x'}]},
+            {'type': 'request', 'messages': [{'role': 'user', 'content': 'y'}]},
+        ]} for i in range(4)]
+        config = {'target': {'base_url':'http://localhost','model':'m'},
+                  'run': {'mode':'async','request_rate':20,'concurrency':4,'request_count':5},
+                  'dataset': {'kind':'public:agentx','selected':units}}
+        with patch('pybench.runner.measure_request', measure), patch('pybench.runner.emit', events.append):
+            await asyncio.wait_for(run(config), 3)
+        self.assertEqual(len(times), 5)
+        self.assertTrue(all(b-a >= .045 for a,b in zip(times,times[1:])))
+        self.assertEqual(len([event for event in events if event['type']=='sample']), 5)
+        self.assertEqual(events[-1]['type'], 'done')

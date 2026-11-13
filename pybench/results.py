@@ -49,8 +49,9 @@ def summarize(run: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, A
     end = datetime.fromisoformat((run["finished_at"] or utc_now()).replace("Z", "+00:00"))
     duration = max((end - start).total_seconds(), .001)
     output = sum(s["completion_tokens"] or 0 for s in ok)
+    request_rate = run.get('dataset_id') == 'public:agentx' and json.loads(run.get('dataset_snapshot') or '{}').get('qps_scope') == 'request'
     sent = sorted(s["sent_offset_ms"] for s in samples if s["sent_offset_ms"] is not None and
-                  (run.get('dataset_id') == 'public:agentx' or s.get("turn_index") in (None, 1)))
+                  (request_rate or s.get("turn_index") in (None, 1)))
     priced = [s for s in ok if s["estimated_cost"] is not None]
     hourly = run["gpu_count"] * run["gpu_hour_price"] if run["gpu_count"] and run["gpu_hour_price"] is not None else None
     hardware_cost = hourly * duration / 3600 if hourly is not None else None
