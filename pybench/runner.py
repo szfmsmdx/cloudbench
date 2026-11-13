@@ -316,7 +316,7 @@ async def run(config: dict[str, Any]) -> None:
     # aiohttp limit=0 disables its own connection cap as well as our scheduler's.
     # Uvicorn closes idle keep-alive connections after 5s; reusing one produces
     # spurious "Server disconnected" errors during long benchmark runs.
-    has_trees = prepared and any('events' in unit for unit in units)
+    has_trees = prepared and any('events' in unit or 'agentx_index' in unit for unit in units)
     connector = aiohttp.TCPConnector(limit=0 if has_trees else run_config["concurrency"], force_close=bool(run_config.get("force_close", True)))
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
         loop = asyncio.get_running_loop()
@@ -365,9 +365,13 @@ async def run(config: dict[str, Any]) -> None:
 
         async def replay(unit_seq: int, scheduled_ms: float | None) -> None:
             unit = units[unit_seq - 1]
+            if 'agentx_index' in unit:
+                from pybench.agentx_dataset import load_tree
+                unit = {**unit, **await asyncio.to_thread(load_tree, unit['agentx_index'], unit['id'])}
             if 'events' in unit:
                 sequence = 0
                 contexts = {}
+                completion = {}
                 def assign(events):
                     nonlocal sequence
                     for event in events:
@@ -379,8 +383,14 @@ async def run(config: dict[str, Any]) -> None:
                         elif event['type'] == 'request':
                             sequence += 1
                             event['_sequence'] = sequence
+                            if event.get('event_id'):
+                                completion[event['event_id']] = loop.create_future()
                 assign(unit['events'])
                 async def send_tree(event):
+                    for predecessor in event.get('predecessors', []):
+                        if predecessor not in completion:
+                            raise ValueError('AgentX 轨迹的前置请求不存在: ' + predecessor)
+                        await completion[predecessor]
                     turn_index = event['_sequence']
                     seq = offsets[unit_seq - 1] + turn_index
                     identity = event.get('conversation_id')
@@ -397,6 +407,8 @@ async def run(config: dict[str, Any]) -> None:
                         lambda tokens, output: telemetry.progress(seq, tokens, output))
                     telemetry.request_finished(sample)
                     emit({'type': 'sample', 'sample': sample})
+                    if event.get('event_id'):
+                        completion[event['event_id']].set_result(None)
                 await replay_tree(unit['events'], send_tree)
                 return
             for turn_index, turn in enumerate(iter_workload_turns(unit), 1):

@@ -24,6 +24,7 @@ class AgentXDatasetTest(unittest.TestCase):
                     offsets[conv['session_id']] = {'offset': stream.tell(), 'size': len(payload)}
                     stream.write(payload)
             (directory / 'index.dat').write_text(json.dumps({'offsets': offsets}))
+            (directory / 'dependencies.json').write_text('{}')
             tree = load_tree(directory / 'index.dat', 'root')
         self.assertEqual([e['type'] for e in tree['events']], ['request', 'spawn', 'join', 'request'])
         self.assertEqual(tree['events'][1]['children'][0][0]['output_tokens'], 7)
