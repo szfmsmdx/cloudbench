@@ -24,6 +24,7 @@ from pybench.datasets import TRUNCATE_RATIO, load_local_items
 from pybench.protocols import anthropic_output, target_endpoint, target_protocol, request_body
 from pybench.telemetry import RunTelemetry, percentile
 from pybench.trajectory import replay_tree
+from pybench.request_limiter import RequestLimiter
 from pybench.workloads import hydrate_workload, iter_workload_turns, load_workloads, paths, select_workloads, turn_count
 
 
@@ -261,6 +262,7 @@ async def schedule_requests(
     qps: float | None,
     concurrency: int,
     send: Callable[[int, float | None], Awaitable[None]],
+    stop_event: asyncio.Event | None = None,
 ) -> None:
     """QPS controls arrivals; concurrency=0 adds no in-flight limit."""
     if mode not in {"sync", "async"} or count < 1 or concurrency < 0:
@@ -274,20 +276,42 @@ async def schedule_requests(
     loop = asyncio.get_running_loop()
     start = loop.time()
     pending: set[asyncio.Task[None]] = set()
+    stop_task = asyncio.create_task(stop_event.wait()) if stop_event else None
     for seq in range(1, count + 1):
+        if stop_event and stop_event.is_set():
+            break
         scheduled_ms = (seq - 1) * 1000 / qps if qps else 0.0
         if qps:
             delay = start + scheduled_ms / 1000 - loop.time()
             if delay > 0:
                 await asyncio.sleep(delay)
         while concurrency and len(pending) >= concurrency:
-            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            done, remaining = await asyncio.wait(pending | ({stop_task} if stop_task else set()), return_when=asyncio.FIRST_COMPLETED)
+            if stop_task and stop_task in done:
+                for task in pending: task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
+                pending = set()
+                break
+            pending = remaining - ({stop_task} if stop_task else set())
             for task in done:
                 task.result()
+        if stop_event and stop_event.is_set():
+            break
         task = asyncio.create_task(send(seq, scheduled_ms))
         pending.add(task)
     if pending:
-        await asyncio.gather(*pending)
+        if stop_task:
+            group = asyncio.gather(*pending)
+            done, _ = await asyncio.wait({group, stop_task}, return_when=asyncio.FIRST_COMPLETED)
+            if stop_task in done and not group.done():
+                group.cancel()
+                await asyncio.gather(group, return_exceptions=True)
+            else:
+                await group
+        else:
+            await asyncio.gather(*pending)
+    if stop_task:
+        stop_task.cancel()
 
 
 async def run(config: dict[str, Any]) -> None:
@@ -323,6 +347,7 @@ async def run(config: dict[str, Any]) -> None:
         run_start = loop.time()
         emit({"type": "start", "started_at": utc_now()})
         telemetry = RunTelemetry(run_start)
+        limiter = RequestLimiter(run_config.get('request_rate') or 0, run_config['request_count']) if kind == 'public:agentx' else None
 
         def record_tick(final: bool = False) -> None:
             emit({"type": "tick", "point": {**telemetry.snapshot(loop.time(), final), "recorded_at": utc_now()}})
@@ -360,7 +385,7 @@ async def run(config: dict[str, Any]) -> None:
             for unit in units:
                 offsets.append(total)
                 total += turn_count(unit)
-            if total != run_config["request_count"]:
+            if kind != 'public:agentx' and total != run_config["request_count"]:
                 raise ValueError("数据快照请求数与测试配置不一致")
 
         async def replay(unit_seq: int, scheduled_ms: float | None) -> None:
@@ -393,6 +418,8 @@ async def run(config: dict[str, Any]) -> None:
                         await completion[predecessor]
                     if event.get('delay_ms'):
                         await asyncio.sleep(max(0, float(event['delay_ms'])) / 1000)
+                    if limiter:
+                        await limiter.acquire()
                     turn_index = event['_sequence']
                     seq = offsets[unit_seq - 1] + turn_index
                     identity = event.get('conversation_id')
@@ -409,6 +436,8 @@ async def run(config: dict[str, Any]) -> None:
                         lambda tokens, output: telemetry.progress(seq, tokens, output))
                     telemetry.request_finished(sample)
                     emit({'type': 'sample', 'sample': sample})
+                    if limiter:
+                        limiter.finish()
                     if event.get('event_id'):
                         completion[event['event_id']].set_result(None)
                 await replay_tree(unit['events'], send_tree)
@@ -430,9 +459,10 @@ async def run(config: dict[str, Any]) -> None:
             await schedule_requests(
                 len(units) if prepared else run_config["request_count"],
                 run_config["mode"],
-                run_config.get("request_rate"),
+                0 if limiter else run_config.get("request_rate"),
                 run_config["concurrency"],
                 replay if prepared else send,
+                stop_event=limiter.done if limiter else None,
             )
         finally:
             stop_sampling.set()

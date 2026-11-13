@@ -382,6 +382,8 @@ class CloudBench:
                 self.preparing = False
             units = len(selected)
             count = sum(turn_count(item) for item in selected)
+            if dataset['kind'] == 'public:agentx' and body.get('agentx_request_limit') not in (None, ''):
+                count = min(count, number(body['agentx_request_limit'], 'AgentX 模型请求数上限', 1, 1000000000, True))
             dataset = {**dataset, "selected": selected}
         else:
             available = eligible_count(dataset["kind"], self.root, context_limit, output_limit, minimum)

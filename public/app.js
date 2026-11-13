@@ -39,6 +39,7 @@ function setSelectOptions(select, items, placeholder, label) {
 }
 function renderDatasetInfo() {
   const dataset = state.datasets.find(d => d.id === $('#run-dataset').value);
+  $('#agentx-request-limit').hidden = dataset?.id !== 'public:agentx';
   $('#local-options').hidden = !dataset;
   const distribution = (dataset?.distribution || []).filter(row => row.count > 0);
   const largest = Math.max(1, ...distribution.map(row => row.count));
@@ -54,16 +55,17 @@ function renderDatasetInfo() {
        <div class="dataset-hover"><button type="button" class="dataset-info-trigger" aria-describedby="dataset-distribution-popup">Token 分布 <span aria-hidden="true">ⓘ</span></button>
        <div id="dataset-distribution-popup" class="dataset-popover" role="tooltip"><div class="dataset-popover-title"><strong>输入长度分布${distribution.length ? '' : ' · 未统计'}</strong><span>${distributionCount}</span></div>
        <div class="dataset-histogram">${distribution.length ? distribution.map(row => `<div class="dataset-histogram-row"><span>${escapeHtml(row.range)}</span><span class="dataset-histogram-track" aria-hidden="true"><i style="width:${row.count / largest * 100}%"></i></span><span class="dataset-histogram-value">${fmt(row.count, 0)} · ${fmt(row.percentage, 2)}%</span></div>`).join('') : '尚未对全部记录统计 token 长度，暂无全量分布图。本次选中数据的长度筛选仍在测速前完成。'}</div>
-       <small>${escapeHtml(dataset.length_label || 'Kimi K3 token')} · 1K = 1024</small></div></div></div><p>${escapeHtml(scope)}</p><p>${escapeHtml(dataset.description || '')}${dataset.category === 'agent' ? ' 条数、QPS和并发按会话计算；逐轮发送原始历史，不执行工具。' : ''}</p>`
+       <small>${escapeHtml(dataset.length_label || 'Kimi K3 token')} · 1K = 1024</small></div></div></div><p>${escapeHtml(scope)}</p><p>${escapeHtml(dataset.description || '')}${dataset.id === 'public:agentx' ? ' 会话数和并发按会话树计算，QPS 按模型请求计算。' : dataset.category === 'agent' ? ' 条数、QPS和并发按会话计算；逐轮发送原始历史，不执行工具。' : ''}</p>`
     : '选择已准备的数据集后显示长度分布。公开数据准备方式见 README。';
   renderMode();
 }
 function renderMode() {
   const isAsync = $('#run-form').elements.mode.value === 'async';
   const agent = state.datasets.find(d => d.id === $('#run-dataset').value)?.category === 'agent';
+  const agentx = $('#run-dataset').value === 'public:agentx';
   $('#async-fields').hidden = !isAsync;
   $('#traffic-note').textContent = isAsync
-    ? `QPS按${agent ? '会话启动' : '请求'}计算；QPS=0尽快发起。最大并发留空不限制；填写后限制${agent ? '活跃会话数，同会话逐轮等待完成' : '在途请求数'}。${agent ? '同会话始终逐轮执行。' : ''}`
+    ? agentx ? 'QPS 限制所有会话合计的模型请求发送速率；最大并发限制活跃会话树数。' : `QPS按${agent ? '会话启动' : '请求'}计算；QPS=0尽快发起。最大并发留空不限制；填写后限制${agent ? '活跃会话数，同会话逐轮等待完成' : '在途请求数'}。${agent ? '同会话始终逐轮执行。' : ''}`
     : `同步模式串行发送${agent ? '会话，同会话逐轮回放' : '请求'}，不设置目标 QPS。`;
   document.querySelectorAll('.mode-choice').forEach(el => el.classList.toggle('selected', el.querySelector('input').checked));
 }
@@ -171,7 +173,7 @@ function renderRun(data) {
     metric('平均输出 token', fmt(outputAverage.value), 'tok', `${outputAverage.n} 个有输出用量的成功请求`),
     metric('输出吞吐', fmt(s.output_tps), 'tok/s', '测试窗口总吞吐'),
     metric('请求吞吐', fmt(s.request_tps), 'req/s', run.mode === 'async' ? (run.request_rate === 0 ? '突发模式' : `目标 ${run.request_rate} QPS`) : '同步串行'),
-    metric('实际到达速率', fmt(s.actual_arrival_qps), 'QPS', run.request_rate === 0 ? '突发模式不计算' : '按请求发起时间计算'),
+    metric('实际到达速率', fmt(s.actual_arrival_qps, 3), 'QPS', run.request_rate === 0 ? '突发模式不计算' : '按已完成请求的发起时间计算'),
     metric('缓存命中', s.cache_hit_rate == null ? '—' : fmt(s.cache_hit_rate), '%', `${s.cache_coverage} 个有缓存数据的请求`),
     metric('成功率', s.success_rate == null ? '—' : fmt(s.success_rate), '%', `${s.success} 成功 / ${s.failed} 失败`),
     metric('费用估算', s.estimated_cost == null ? '—' : fmt(s.estimated_cost, 6), currency, `${s.price_coverage} 个请求可计价`),
@@ -191,7 +193,7 @@ function renderRun(data) {
   if (run.dataset_id?.startsWith('public:')) {
     const snapshot = JSON.parse(run.dataset_snapshot || '{}');
     note += ` 长度口径：${snapshot.length_label || '未知'}；实际token以服务端usage为准。`;
-    if (run.unit_count !== run.request_count) note += ' 固定轨迹仅测性能，生成结果不接入后续历史；到达率按会话首轮统计。';
+    if (run.unit_count !== run.request_count) note += run.dataset_id === 'public:agentx' ? ' AgentX QPS 按模型请求统计。' : ' 固定轨迹仅测性能，生成结果不接入后续历史；到达率按会话首轮统计。';
   }
   if (s.cache_hit_rate == null) note += ' 当前端点未提供可用的缓存 token 用量，命中率显示未知。';
   if (s.estimated_cost == null && run.price_snapshot) note += ' 费用信息不完整，暂不计算总价。';
