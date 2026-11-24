@@ -45,11 +45,14 @@ def summarize(run: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, A
     known_cache = [s for s in ok if s["cached_tokens"] is not None and s["prompt_tokens"] is not None]
     cache_input = sum(s["prompt_tokens"] for s in known_cache)
     cache_hits = sum(s["cached_tokens"] for s in known_cache)
+    engine_cache = bool(run.get("engine_cache_queries")) and run.get("engine_cache_hits") is not None and (not cache_input or len(known_cache) < len(ok))
+    if engine_cache:
+        cache_hits, cache_input = run["engine_cache_hits"], run["engine_cache_queries"]
     start = datetime.fromisoformat(run["started_at"].replace("Z", "+00:00"))
     end = datetime.fromisoformat((run["finished_at"] or utc_now()).replace("Z", "+00:00"))
     duration = max((end - start).total_seconds(), .001)
     output = sum(s["completion_tokens"] or 0 for s in ok)
-    request_rate = run.get('dataset_id') == 'public:agentx' and json.loads(run.get('dataset_snapshot') or '{}').get('qps_scope') == 'request'
+    request_rate = run.get('dataset_id') in ('public:agentx', 'public:agentx-ds1017') and json.loads(run.get('dataset_snapshot') or '{}').get('qps_scope') == 'request'
     sent = sorted(s["sent_offset_ms"] for s in samples if s["sent_offset_ms"] is not None and
                   (request_rate or s.get("turn_index") in (None, 1)))
     priced = [s for s in ok if s["estimated_cost"] is not None]
@@ -67,7 +70,7 @@ def summarize(run: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, A
         "actual_arrival_qps": rounded(arrival_qps, 2),
         "queue_delay_p50_ms": percentile([s["queue_delay_ms"] for s in samples if s["queue_delay_ms"] is not None], .5, 2),
         "cache_hit_rate": rounded(cache_hits / cache_input * 100, 1) if cache_input else None,
-        "cache_coverage": len(known_cache),
+        "cache_coverage": len(known_cache), "cache_source": "engine" if engine_cache else "usage",
         "estimated_cost": rounded(sum(s["estimated_cost"] for s in priced), 8) if ok and len(priced) == len(ok) else None,
         "price_coverage": len(priced), "hardware_hourly_cost": rounded(hourly, 4),
         "hardware_run_cost": rounded(hardware_cost, 6),

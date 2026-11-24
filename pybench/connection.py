@@ -76,7 +76,7 @@ async def discover_models(session, url, key):
 
 async def connect(url, key=None, model=None, protocol=None):
     """Return connected details, model choices, or a safe actionable error."""
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as session:
         if not model:
             models = await discover_models(session, url, key)
             if len(models) != 1:
@@ -84,7 +84,7 @@ async def connect(url, key=None, model=None, protocol=None):
                         'message': '请选择要测试的模型。' if models else '服务未提供可用模型列表，请填写部署时的模型名称后重试。'}
             model = models[0]
         attempts = []
-        deadline = asyncio.get_running_loop().time() + 60
+        deadline = asyncio.get_running_loop().time() + 120
         for endpoint, kind in candidates(url, protocol):
             remaining = deadline - asyncio.get_running_loop().time()
             if remaining <= 0:
@@ -95,7 +95,7 @@ async def connect(url, key=None, model=None, protocol=None):
                 sample = await asyncio.wait_for(measure_request(
                     session, {'target': target, 'run': {'max_tokens': 8}, 'price': None},
                     {'index': 0, 'messages': [{'role': 'user', 'content': 'Reply OK.'}]},
-                    1, asyncio.get_running_loop().time(), None), min(12, remaining))
+                    1, asyncio.get_running_loop().time(), None), min(120, remaining))
             except (asyncio.TimeoutError, AttributeError, TypeError, KeyError):
                 sample = {'status': 'error', 'http_status': None}
             status = sample.get('http_status')

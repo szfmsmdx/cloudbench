@@ -25,6 +25,11 @@ CATALOG = {
 }
 
 
+AGENTX_FULL = 'agentx-ds1017'
+CATALOG[AGENTX_FULL] = dict(CATALOG['agentx'], name='AgentX 062126 / Flash-1017 (full)',
+                           source='https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126')
+
+
 def paths(root: Path, key: str) -> tuple[Path, Path]:
     if key not in CATALOG:
         raise ValueError("未知公开数据集")
@@ -38,10 +43,10 @@ def catalog(root: Path) -> list[dict[str, Any]]:
     from pybench.raw_workloads import source_info
     result = []
     for key, spec in CATALOG.items():
-        if key == 'agentx':
+        if key in ('agentx', AGENTX_FULL):
             from pybench.agentx_dataset import catalog_entry
-            info = catalog_entry(root)
-            result.append({**spec, **info, 'id': 'public:agentx', 'kind': 'public:agentx',
+            info = catalog_entry(root, key)
+            result.append({**spec, **info, 'id': f'public:{key}', 'kind': 'public:agentx',
                            'distribution': [], 'unit': '会话树'})
             continue
         data, meta = paths(root, key)
@@ -67,9 +72,9 @@ def catalog(root: Path) -> list[dict[str, Any]]:
 
 def select_for_run(root: Path, kind: str, context: int, output: int, minimum: int, count, seed: int):
     """Freeze selected inputs before any benchmark timing or network request."""
-    if kind == 'public:agentx':
+    if kind in ('public:agentx', 'public:' + AGENTX_FULL):
         from pybench.agentx_dataset import select
-        return select(root, count, seed)
+        return select(root, count, seed, kind.removeprefix('public:'))
     from pybench.raw_workloads import select_raw
     info = next(d for d in catalog(root) if d['kind'] == kind)
     if info.get('format') == 'raw-source-v1':

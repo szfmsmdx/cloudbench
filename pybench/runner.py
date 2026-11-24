@@ -126,6 +126,8 @@ async def measure_request(
     key = target.get("api_key") or ""
     anthropic = target_protocol(target) == 'anthropic'
     headers = {"Content-Type": "application/json"}
+    if "payload_id" in item and item.get("session_id"):
+        headers["X-Session-ID"] = item["session_id"]
     if anthropic:
         headers['anthropic-version'] = '2023-06-01'
         if key:
@@ -425,7 +427,16 @@ async def run(config: dict[str, Any]) -> None:
                     turn_index = event['_sequence']
                     seq = offsets[unit_seq - 1] + turn_index
                     identity = event.get('conversation_id')
-                    if 'delta_messages' in event:
+                    if 'payload_id' in event:
+                        from pybench.agentx_dataset import load_delta
+                        messages, tools = await asyncio.to_thread(load_delta, unit['agentx_index'], event['payload_id'])
+                        if event.get('reset_context'):
+                            contexts[identity] = []
+                        contexts.setdefault(identity, []).extend(messages)
+                        event = dict(event, messages=list(contexts[identity]), tools=tools)
+                        if event['last_delta']:
+                            del contexts[identity]
+                    elif 'delta_messages' in event:
                         if event.get('reset_context'):
                             contexts[identity] = []
                         contexts.setdefault(identity, []).extend(event['delta_messages'])

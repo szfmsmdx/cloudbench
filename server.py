@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import aiohttp
 from aiohttp import web
 
+from pybench.vllm_cache import CacheMeter
 from pybench.connection import connect
 from pybench.datasets import TRUNCATE_RATIO, eligible_count, length_distribution, token_counts
 from pybench.workloads import catalog, select_for_run, turn_count
@@ -168,7 +169,7 @@ class CloudBench:
         self.db.executescript(SCHEMA)
         migrations = {
             "targets": {"protocol": "TEXT", "endpoint_url": "TEXT", "checked_at": "TEXT"},
-            "runs": {"dataset_id": "TEXT", "dataset_name": "TEXT", "mode": "TEXT", "request_rate": "REAL",
+            "runs": {"engine_cache_hits": "INTEGER", "engine_cache_queries": "INTEGER", "dataset_id": "TEXT", "dataset_name": "TEXT", "mode": "TEXT", "request_rate": "REAL",
                      "arrival_pattern": "TEXT", "seed": "INTEGER", "input_words": "INTEGER", "max_input_tokens": "INTEGER",
                      "unit_count": "INTEGER", "min_input_tokens": "INTEGER", "request_timeout": "REAL",
                      "turn_delay_ms": "REAL", "dataset_snapshot": "TEXT", "ignore_eos": "INTEGER", "chat_template_kwargs": "TEXT",
@@ -380,7 +381,7 @@ class CloudBench:
         if dataset["kind"].startswith("public:"):
             self.preparing = True
             try:
-                selected = await asyncio.to_thread(select_for_run, self.root, dataset["kind"], context_limit, output_limit, minimum, units, seed)
+                selected = await asyncio.to_thread(select_for_run, self.root, dataset["id"], context_limit, output_limit, minimum, units, seed)
             finally:
                 self.preparing = False
             units = len(selected)
@@ -436,7 +437,13 @@ class CloudBench:
         worker_error = None
         stderr = ""
         stderr_task = None
+        meter = meter_task = None
         try:
+            meter = CacheMeter.for_run(self.db, self.root, run)
+            if meter:
+                await meter.start()
+                if meter.base is not None:
+                    meter_task = asyncio.create_task(meter.poll())
             process = await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "pybench.runner", cwd=ROOT,
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
@@ -462,7 +469,7 @@ class CloudBench:
                 if "selected" in dataset:
                     config["dataset"]["selected"] = dataset["selected"]
                 config["run"]["include_usage"] = bool(run["include_usage"])
-                if run['dataset_id'] == 'public:agentx':
+                if dataset['kind'] == 'public:agentx':
                     config['run']['qps_scope'] = json.loads(run['dataset_snapshot']).get('qps_scope', 'session')
                 if run.get("chat_template_kwargs") is not None:
                     config["run"]["chat_template_kwargs"] = json.loads(run["chat_template_kwargs"])
@@ -499,6 +506,10 @@ class CloudBench:
                 await process.wait()
             if stderr_task is not None:
                 await stderr_task
+            if meter_task:
+                meter_task.cancel()
+                await asyncio.gather(meter_task, return_exceptions=True)
+                await meter.sample()
             status = "cancelled" if active.cancelled else "error" if worker_error else "completed"
             message = str(worker_error).replace(key, "[REDACTED]")[:400] if key and worker_error else str(worker_error)[:400] if worker_error else None
             self.db.execute("UPDATE runs SET status=?,finished_at=?,error=? WHERE id=?",

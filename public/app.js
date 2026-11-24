@@ -39,8 +39,8 @@ function setSelectOptions(select, items, placeholder, label) {
 }
 function renderDatasetInfo() {
   const dataset = state.datasets.find(d => d.id === $('#run-dataset').value);
-  $('#agentx-request-limit').hidden = dataset?.id !== 'public:agentx';
-  $('#agentx-qps-scope').hidden = dataset?.id !== 'public:agentx';
+  $('#agentx-request-limit').hidden = dataset?.kind !== 'public:agentx';
+  $('#agentx-qps-scope').hidden = dataset?.kind !== 'public:agentx';
   $('#local-options').hidden = !dataset;
   const distribution = (dataset?.distribution || []).filter(row => row.count > 0);
   const largest = Math.max(1, ...distribution.map(row => row.count));
@@ -56,14 +56,14 @@ function renderDatasetInfo() {
        <div class="dataset-hover"><button type="button" class="dataset-info-trigger" aria-describedby="dataset-distribution-popup">Token 分布 <span aria-hidden="true">ⓘ</span></button>
        <div id="dataset-distribution-popup" class="dataset-popover" role="tooltip"><div class="dataset-popover-title"><strong>输入长度分布${distribution.length ? '' : ' · 未统计'}</strong><span>${distributionCount}</span></div>
        <div class="dataset-histogram">${distribution.length ? distribution.map(row => `<div class="dataset-histogram-row"><span>${escapeHtml(row.range)}</span><span class="dataset-histogram-track" aria-hidden="true"><i style="width:${row.count / largest * 100}%"></i></span><span class="dataset-histogram-value">${fmt(row.count, 0)} · ${fmt(row.percentage, 2)}%</span></div>`).join('') : '尚未对全部记录统计 token 长度，暂无全量分布图。本次选中数据的长度筛选仍在测速前完成。'}</div>
-       <small>${escapeHtml(dataset.length_label || 'Kimi K3 token')} · 1K = 1024</small></div></div></div><p>${escapeHtml(scope)}</p><p>${escapeHtml(dataset.description || '')}${dataset.id === 'public:agentx' ? ' QPS 单位可选择会话树或模型请求；并发同时限制活跃会话树和在途模型请求。' : dataset.category === 'agent' ? ' 条数、QPS和并发按会话计算；逐轮发送原始历史，不执行工具。' : ''}</p>`
+       <small>${escapeHtml(dataset.length_label || 'Kimi K3 token')} · 1K = 1024</small></div></div></div><p>${escapeHtml(scope)}</p><p>${escapeHtml(dataset.description || '')}${dataset.kind === 'public:agentx' ? ' QPS 单位可选择会话树或模型请求；并发同时限制活跃会话树和在途模型请求。' : dataset.category === 'agent' ? ' 条数、QPS和并发按会话计算；逐轮发送原始历史，不执行工具。' : ''}</p>`
     : '选择已准备的数据集后显示长度分布。公开数据准备方式见 README。';
   renderMode();
 }
 function renderMode() {
   const isAsync = $('#run-form').elements.mode.value === 'async';
   const agent = state.datasets.find(d => d.id === $('#run-dataset').value)?.category === 'agent';
-  const agentx = $('#run-dataset').value === 'public:agentx';
+  const agentx = state.datasets.find(d => d.id === $('#run-dataset').value)?.kind === 'public:agentx';
   $('#async-fields').hidden = !isAsync;
   $('#traffic-note').textContent = isAsync
     ? agentx ? `QPS 按${$('#run-form').elements.agentx_qps_scope.value === 'request' ? '模型请求' : '会话树启动'}计算；最大并发同时限制活跃会话树和在途模型请求。` : `QPS按${agent ? '会话启动' : '请求'}计算；QPS=0尽快发起。最大并发留空不限制；填写后限制${agent ? '活跃会话数，同会话逐轮等待完成' : '在途请求数'}。${agent ? '同会话始终逐轮执行。' : ''}`
@@ -175,7 +175,7 @@ function renderRun(data) {
     metric('输出吞吐', fmt(s.output_tps), 'tok/s', '测试窗口总吞吐'),
     metric('请求吞吐', fmt(s.request_tps), 'req/s', run.mode === 'async' ? (run.request_rate === 0 ? '突发模式' : `目标 ${run.request_rate} QPS`) : '同步串行'),
     metric('实际到达速率', fmt(s.actual_arrival_qps, 3), 'QPS', run.request_rate === 0 ? '突发模式不计算' : '按已完成请求的发起时间计算'),
-    metric('缓存命中', s.cache_hit_rate == null ? '—' : fmt(s.cache_hit_rate), '%', `${s.cache_coverage} 个有缓存数据的请求`),
+    metric('缓存命中', s.cache_hit_rate == null ? '—' : fmt(s.cache_hit_rate), '%', s.cache_source === 'engine' ? '本轮命中 token / 查询 token' : `${s.cache_coverage} 个有缓存数据的请求`),
     metric('成功率', s.success_rate == null ? '—' : fmt(s.success_rate), '%', `${s.success} 成功 / ${s.failed} 失败`),
     metric('费用估算', s.estimated_cost == null ? '—' : fmt(s.estimated_cost, 6), currency, `${s.price_coverage} 个请求可计价`),
     metric('卡时成本', s.hardware_hourly_cost == null ? '—' : fmt(s.hardware_hourly_cost, 4), `${run.gpu_currency || ''}/h`, run.gpu_count ? `${run.gpu_count} 张 GPU` : '填写 GPU 数量和单价'),
@@ -189,12 +189,12 @@ function renderRun(data) {
     $('#result-metrics').insertAdjacentHTML('beforeend', metric('GPU 显存 · 平均', used == null ? '—' : fmt(used / 1073741824), 'GiB/卡', total == null ? '' : `每卡总量 ${fmt(total / 1073741824)} GiB`) + metric('GPU 利用率 · 平均', util == null ? '—' : fmt(util), '%', '实时采样'));
   }
   let note = 'TTFT 为客户端观测的首个有效输出片段；TPOT 需服务端返回输出 token 用量。ITL 为客户端相邻有效流式输出片段的间隔，汇总成功请求中的全部间隔；一个片段可能包含多个 token，网络缓冲可能影响结果。';
-  note += run.dataset_id === 'public:agentx' ? ' 按轨迹中各请求的输出长度回放。' : run.ignore_eos ? ` 忽略 EOS，固定输出 ${run.max_tokens} token。` : ` 自然 EOS，输出上限 ${run.max_tokens} token。`;
+  note += ['public:agentx', 'public:agentx-ds1017'].includes(run.dataset_id) ? ' 按轨迹中各请求的输出长度回放。' : run.ignore_eos ? ` 忽略 EOS，固定输出 ${run.max_tokens} token。` : ` 自然 EOS，输出上限 ${run.max_tokens} token。`;
   if (run.chat_template_kwargs?.enable_thinking === false) note += ' 本次请求已显式关闭思考。';
   if (run.dataset_id?.startsWith('public:')) {
     const snapshot = JSON.parse(run.dataset_snapshot || '{}');
     note += ` 长度口径：${snapshot.length_label || '未知'}；实际token以服务端usage为准。`;
-    if (run.unit_count !== run.request_count) note += run.dataset_id === 'public:agentx' && snapshot.qps_scope === 'request' ? ' AgentX QPS 按模型请求统计。' : ' 固定轨迹仅测性能，生成结果不接入后续历史；到达率按会话首轮统计。';
+    if (run.unit_count !== run.request_count) note += ['public:agentx', 'public:agentx-ds1017'].includes(run.dataset_id) && snapshot.qps_scope === 'request' ? ' AgentX QPS 按模型请求统计。' : ' 固定轨迹仅测性能，生成结果不接入后续历史；到达率按会话首轮统计。';
   }
   if (s.cache_hit_rate == null) note += ' 当前端点未提供可用的缓存 token 用量，命中率显示未知。';
   if (s.estimated_cost == null && run.price_snapshot) note += ' 费用信息不完整，暂不计算总价。';
@@ -311,7 +311,10 @@ $('#price-form').addEventListener('submit', async event => {
   const data = Object.fromEntries(new FormData(form));
   try { const price = await api('/api/prices', { method: 'POST', body: JSON.stringify(data) }); form.reset(); $('#price-date').value = new Date().toISOString().slice(0, 10); await refresh(); $('#run-price').value = price.id; toast('价格版本已保存'); } catch (e) { toast(e.message, true); }
 });
-$('#run-dataset').addEventListener('change', renderDatasetInfo);
+$('#run-dataset').addEventListener('change', () => {
+  if ($('#run-dataset').value === 'public:agentx-ds1017') $('#run-form').elements.context_limit_k.value = 1024;
+  renderDatasetInfo();
+});
 function positionDatasetPopover(event) {
   const trigger = event.target.closest('.dataset-info-trigger');
   if (!trigger) return;
