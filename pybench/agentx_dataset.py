@@ -21,7 +21,9 @@ def catalog_entry(root, key='agentx'):
     index = json.loads(path.read_text(encoding='utf-8'))
     roots = [identity for identity in index['conversation_ids'] if '::' not in identity]
     packed = key == 'agentx-ds1017'
-    return {'ready': (not packed or path.with_name('ready').is_file()) and bool(roots) and path.with_name('counts.json').is_file() and path.with_name('dependencies.json').is_file(), 'item_count': len(roots), 'source_total': 393,
+    files = ('counts.json', 'dependencies.json', 'ready', 'turns.sqlite') if packed else ('counts.json', 'dependencies.json')
+    return {'ready': bool(roots) and all(path.with_name(name).is_file() for name in files),
+            'item_count': len(roots), 'source_total': 393,
             'complete': len(roots) == 393, 'scope': '全部 393 条' if len(roots) == 393 else f'已转换 {len(roots)} 条',
             'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
             'tokenizer': 'deepseek-ai/DeepSeek-V4.1-Flash-1017' if packed else 'moonshotai/Kimi-K3', 'sampling': 'seeded shuffle',

@@ -18,7 +18,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Iterator
 
-from pybench.workloads import CATALOG
+from pybench.workloads import AGENTX_FULL, CATALOG
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -296,7 +296,8 @@ def main():
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("dataset", choices=[*CATALOG, "all"])
+    downloadable = [key for key in CATALOG if key not in {"agentx", AGENTX_FULL}]
+    parser.add_argument("dataset", choices=[*downloadable, "all"])
     parser.add_argument("--input", type=Path, help="导入完整本地原始 JSON/JSONL/JSONL.bz2/Parquet")
     parser.add_argument("--manifest", type=Path, help="官方完整文件清单")
     parser.add_argument("--endpoint", help="HF 文件下载镜像，例如 https://hf-mirror.com")
@@ -304,7 +305,7 @@ def main():
     if (args.input or args.manifest) and args.dataset == "all":
         parser.error("--input / --manifest 需要指定单个数据集")
     failed = False
-    keys = [key for key in CATALOG if key != "open-swe"] if args.dataset == "all" else [args.dataset]
+    keys = [key for key in downloadable if key != "open-swe"] if args.dataset == "all" else [args.dataset]
     for key in keys:
         try:
             info = prepare(ROOT, key, source=args.input, manifest_path=args.manifest, endpoint=args.endpoint)

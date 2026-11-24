@@ -1,15 +1,5 @@
 # CloudBench
 
-## AgentX 官方 Harness
-
-“模型端点”页新增 AgentX 流程试跑，使用独立环境中的 `agentx-harness==1.0.7` 回放公开的 `semianalysis_cc_traces_weka_062126_256k`。CloudBench 管理任务、凭据、停止及历史记录；官方 Harness 负责合成输入和子 Agent 调度。首次运行下载约 569 MB trace，缓存保存在 `data/agentx/cache`。
-
-环境变量 `CLOUDBENCH_AGENTX_BIN` 指定独立环境的 agentx 可执行文件，`CLOUDBENCH_AGENTX_DATA` 指定缓存与产物目录；独立环境需要 Python 3.11–3.13。默认使用 HF 镜像，可通过 `CLOUDBENCH_AGENTX_HF_ENDPOINT` 修改。Tokenizer 可以填写本地目录，避免首次在线下载。
-
-当前入口为流程验证：会话并发 1、每请求输出上限 128、关闭思考、允许自然 EOS，实际请求总上限包含预热。代理到达上限后不再转发请求；Harness 在达到上限或 120 秒测量窗口结束后停止。结果明确标记 `submission_valid=false`，不能作为正式 AgentX 榜单成绩。官方模型性能测试仍需采用完整时长与输出设置。
-
-API：`POST /api/agentx` 接收 `target_id`、`tokenizer`、`request_count`；`GET /api/agentx` 列出历史，`GET /api/agentx/{id}` 返回逐请求结果与日志尾部，`POST /api/agentx/{id}/cancel` 停止任务。支持 OpenAI Chat Completions；DeepSeek 官方已有 Anthropic 端点会复用凭据连接其 OpenAI 接口。密钥只由本地代理使用，不放入 Harness 参数、环境变量或产物。
-
 本地运行的 OpenAI / Anthropic 兼容接口压测工具。网页服务、管理 API、数据库、压测和测试全部使用 Python。浏览器页面使用原生 HTML/CSS/JavaScript，无构建步骤。
 
 | 路径 | 用途 |
@@ -67,6 +57,16 @@ python -m pybench.gpqa
 性能压测默认勾选“忽略 EOS”，请求体透传 `ignore_eos=true`，输出不会在 EOS 处提前停止，而是按 `max_tokens` 跑满；这样 TPOT 和 output TPS 才是固定输出长度下的可比值。GPQA 质量跑分不使用该参数，仍按模型自然停止。
 
 网页必须填写本次测试条数；从完整池中抽取指定数量，超过可用量会报错，不循环补足。Agent 按会话填写，一次会话会产生多轮 API 请求。直接调用 HTTP API 时请明确传入 `request_count`；接口为兼容旧调用仍保留留空选全量的行为。
+
+## AgentX 回放
+
+在性能测试页选择 AgentX。256K 版（`public:agentx`）与原长版（`public:agentx-ds1017`）分别读取 [256K 轨迹](https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k)和[完整轨迹](https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126)。原长版不裁剪输入；模型端点需支持所选会话的长度。
+
+- **条数**按会话树计；**QPS**可选会话树启动或模型请求，0 表示不限到达速率。
+- **并发**同时限制活跃会话树和在途模型请求，包括子 Agent。保留分支依赖和原始历史，按轨迹指定的输出长度回放。
+- **准备数据**：256K 入口从 `datasets/prepared/agentx/` 读取 `index.dat`、`dataset.dat`、`counts.json` 和 `dependencies.json`。原长版从 `datasets/prepared/agentx-ds1017/` 读取 `index.dat`、`turns.sqlite`、`counts.json`、`dependencies.json`；完整导入后才写入 `ready` 标记。两套回放快照不随仓库发布，也不由 `pybench.prepare` 下载。
+
+API 使用现有的 `POST /api/runs`，以 `dataset_id` 选版本，`agentx_qps_scope=session|request` 指定 QPS 单位，`agentx_request_limit` 可另设模型请求总数上限。
 
 ## 数据集
 
@@ -136,6 +136,16 @@ ITL 是客户端相邻有效流式输出事件的间隔，按所有成功请求�
 
 - vLLM 同时提供 GPU 和 `source="host"` 计数时，现有「缓存命中」显示两层合计命中率，卡片下方显示各层命中 token 数。分母只用 GPU 查询数，外部查询是本地未命中的子集。
 - 汇总 CSV 导出各层计数、查询数和统计来源。缺字段或计数重置时，对应数据留空；实际零命中写 `0`。不提供分层计数的端点继续按原有 usage 口径统计。
+
+## 跨区直连
+
+CloudBench 和推理节点分属两地时，可以用 [TLS 转发脚本](tools/tls-link.py)，让每条并发 HTTP 连接各走一条 TCP。SSH 只用于启动进程和传文件，不转发压测流量。
+
+1. 在 CloudBench 主机运行 `python3 tools/tls-link.py init <证书目录>`（需要 OpenSSL）。只把生成的 `pod/` 目录通过 SSH 传给模型节点；`cloud/` 留在 CloudBench 主机。
+2. Lium 租机时映射 `22,8443`。模型监听节点本机 `127.0.0.1:8000`；在节点运行 `python3 tls-link.py pod <pod 证书目录>`。
+3. CloudBench 主机运行 `python3 tools/tls-link.py cloud <cloud 证书目录> <Lium IP> <8443 对应的公网端口>`。模型端点填 `http://127.0.0.1:28118/v1/chat/completions`。
+
+正式压测前先发几条并发长请求。结束后停两端进程，不把本轮生成的证书和密钥归档。
 
 ## 验证
 
