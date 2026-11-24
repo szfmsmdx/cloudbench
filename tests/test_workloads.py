@@ -201,7 +201,8 @@ class AdapterTests(unittest.TestCase):
             write_snapshot(root, "open-swe", [item], {"length_label": "test"})
             loaded = load_workloads(root, "public:open-swe", 4096, 128, 400)
             self.assertEqual(len(loaded[0]["turns"]), 2)
-            self.assertEqual(catalog(root)[0]["request_total"], 2)
+            dataset = next(d for d in catalog(root) if d["id"] == "public:open-swe")
+            self.assertEqual(dataset["request_total"], 2)
             data, _ = paths(root, "open-swe")
             with data.open("a") as stream:
                 stream.write("\n")
