@@ -169,7 +169,9 @@ class CloudBench:
         self.db.executescript(SCHEMA)
         migrations = {
             "targets": {"protocol": "TEXT", "endpoint_url": "TEXT", "checked_at": "TEXT"},
-            "runs": {"engine_cache_hits": "INTEGER", "engine_cache_queries": "INTEGER", "dataset_id": "TEXT", "dataset_name": "TEXT", "mode": "TEXT", "request_rate": "REAL",
+            "runs": {"engine_cache_hits": "INTEGER", "engine_cache_queries": "INTEGER",
+                     "engine_cache_host_hits": "INTEGER", "engine_cache_external_queries": "INTEGER",
+                     "dataset_id": "TEXT", "dataset_name": "TEXT", "mode": "TEXT", "request_rate": "REAL",
                      "arrival_pattern": "TEXT", "seed": "INTEGER", "input_words": "INTEGER", "max_input_tokens": "INTEGER",
                      "unit_count": "INTEGER", "min_input_tokens": "INTEGER", "request_timeout": "REAL",
                      "turn_delay_ms": "REAL", "dataset_snapshot": "TEXT", "ignore_eos": "INTEGER", "chat_template_kwargs": "TEXT",
@@ -509,7 +511,7 @@ class CloudBench:
             if meter_task:
                 meter_task.cancel()
                 await asyncio.gather(meter_task, return_exceptions=True)
-                await meter.sample()
+                await meter.sample(final=True)
             status = "cancelled" if active.cancelled else "error" if worker_error else "completed"
             message = str(worker_error).replace(key, "[REDACTED]")[:400] if key and worker_error else str(worker_error)[:400] if worker_error else None
             self.db.execute("UPDATE runs SET status=?,finished_at=?,error=? WHERE id=?",

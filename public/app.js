@@ -161,6 +161,10 @@ function renderRun(data) {
   const currency = run.price_snapshot ? JSON.parse(run.price_snapshot).currency : '';
   const inputAverage = tokenAverage(samples, 'prompt_tokens');
   const outputAverage = tokenAverage(samples, 'completion_tokens');
+  const cacheDetail = s.cache_source === 'engine_gpu_cpu'
+    ? `GPU ${fmt(s.engine_cache_gpu_hit_tokens, 0)} · CPU ${fmt(s.engine_cache_cpu_hit_tokens, 0)} token`
+    : s.cache_source === 'engine' ? 'GPU 命中 token / 查询 token'
+    : `${s.cache_coverage} 个有缓存数据的请求`;
   $('#result-metrics').innerHTML = [
     metric('TTFT · p50', fmt(s.ttft.p50), 'ms', `${s.ttft.n} 个有效样本`),
     metric('TTFT · p99', fmt(s.ttft.p99), 'ms', `${s.ttft.n} 个有效样本`),
@@ -175,7 +179,7 @@ function renderRun(data) {
     metric('输出吞吐', fmt(s.output_tps), 'tok/s', '测试窗口总吞吐'),
     metric('请求吞吐', fmt(s.request_tps), 'req/s', run.mode === 'async' ? (run.request_rate === 0 ? '突发模式' : `目标 ${run.request_rate} QPS`) : '同步串行'),
     metric('实际到达速率', fmt(s.actual_arrival_qps, 3), 'QPS', run.request_rate === 0 ? '突发模式不计算' : '按已完成请求的发起时间计算'),
-    metric('缓存命中', s.cache_hit_rate == null ? '—' : fmt(s.cache_hit_rate), '%', s.cache_source === 'engine' ? '本轮命中 token / 查询 token' : `${s.cache_coverage} 个有缓存数据的请求`),
+    metric('缓存命中', s.cache_hit_rate == null ? '—' : fmt(s.cache_hit_rate), '%', cacheDetail),
     metric('成功率', s.success_rate == null ? '—' : fmt(s.success_rate), '%', `${s.success} 成功 / ${s.failed} 失败`),
     metric('费用估算', s.estimated_cost == null ? '—' : fmt(s.estimated_cost, 6), currency, `${s.price_coverage} 个请求可计价`),
     metric('卡时成本', s.hardware_hourly_cost == null ? '—' : fmt(s.hardware_hourly_cost, 4), `${run.gpu_currency || ''}/h`, run.gpu_count ? `${run.gpu_count} 张 GPU` : '填写 GPU 数量和单价'),
