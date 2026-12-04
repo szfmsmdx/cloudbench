@@ -143,10 +143,12 @@
   margin: 0 0 4px;
 }
 /* Performance report: one reading order, shared sheet headers, units in the table head. */
-.run-report { margin-top: var(--section-gap); }
+.report-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 16px; color: var(--muted); text-decoration: none; }
+.report-back:hover { color: var(--color-ink); text-decoration: underline; }
+.run-report { margin-top: 0; }
 .run-report > .sheet + .sheet { margin-top: 24px; }
 .report-header { margin-bottom: 20px; }
-.report-header h2 { margin: 4px 0; overflow-wrap: anywhere; }
+.report-header h1 { margin: 4px 0; overflow-wrap: anywhere; }
 .report-mode { color: var(--muted); font-size: 12px; font-weight: 500; }
 .report-status { display: inline-flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 13px; }
 .report-status::before { content: ''; height: 7px; width: 7px; flex: none; background: currentColor; border-radius: 50%; }
@@ -156,6 +158,9 @@
 .report-progress .progress-bar { flex: 1; height: 3px; margin: 0; }
 .report-kpis, .report-secondary-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
 .report-kpis { margin-top: 16px; }
+@media (min-width: 701px) {
+  .report-kpis:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
 .report-kpis .metric-card { border: 0; padding: 0 16px; }
 .report-kpis .metric-card:first-child { padding-left: 0; }
 .report-kpis .metric-card + .metric-card { border-left: var(--rule); }
@@ -217,6 +222,7 @@
   .report-kpis .metric-card strong { font-size: 20px; }
 }
 @media (max-width: 440px) {
+  /* Phone rows keep the metric name beside its value. */
   .report-kpis { grid-template-columns: minmax(0,1fr); margin-top: 8px; }
   .report-kpis .metric-card { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; padding: 8px 0; }
   .report-kpis .metric-card + .metric-card { border-left: 0; border-top: var(--rule); }

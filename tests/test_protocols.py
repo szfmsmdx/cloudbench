@@ -97,7 +97,7 @@ class AnthropicStreamingTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(result['completion_tokens'], 10)
                     self.assertEqual(result['cached_tokens'], 60)
                     self.assertIsNotNone(result['ttft_ms'])
-                    self.assertIsNotNone(result['tpot_ms'])
+                    self.assertIsNone(result['tpot_ms'])  # Only one observable output event.
                     self.assertEqual([t for t, output in progress if t is not None], [1, 10])
                     if mode == 'truncated':
                         self.assertEqual(result['status'], 'error')

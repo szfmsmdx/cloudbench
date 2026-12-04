@@ -240,7 +240,10 @@ async def measure_request(
     ttft = (observed.first_output - started) * 1000 if observed.first_output is not None else None
     e2e = (ended - started) * 1000
     output_tokens = parsed['completion_tokens']
-    tpot = (e2e - ttft) / (output_tokens - 1) if ttft is not None and output_tokens is not None and output_tokens >= 2 else None
+    last = observed.previous_output
+    tail = (ended - last) * 1000 if last is not None and error is None else None
+    tpot = ((last - observed.first_output) * 1000 / (output_tokens - 1)
+            if tail is not None and observed.gaps and output_tokens is not None and output_tokens >= 2 else None)
     itl = percentiles(observed.gaps)
     return {
         "id": str(uuid.uuid4()),
@@ -251,6 +254,7 @@ async def measure_request(
         "ttft_ms": round(ttft, 2) if ttft is not None else None,
         "e2e_ms": round(e2e, 2),
         "tpot_ms": round(tpot, 2) if tpot is not None else None,
+        "stream_tail_ms": round(tail, 2) if tail is not None else None,
         "itl_count": len(observed.gaps) if streamed else None,
         "itl_p50_ms": itl['p50'], "itl_p95_ms": itl['p95'], "itl_p99_ms": itl['p99'],
         "itl_gaps_json": json.dumps(observed.gaps, separators=(',', ':')) if observed.gaps else None,

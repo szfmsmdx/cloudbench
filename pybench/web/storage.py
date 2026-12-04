@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from pybench.progress import ProgressTotals
+from pybench.latency_migration import migrate as migrate_client_latency
 from pybench.telemetry import utc_now
 
 
@@ -77,6 +78,7 @@ class Store:
                         "itl_count": "INTEGER", "itl_p50_ms": "REAL", "itl_p95_ms": "REAL", "itl_p99_ms": "REAL", "itl_gaps_json": "TEXT"},
         }
         migrations["runs"].update({
+            "engine_tpot_mean_ms": "REAL", "engine_tpot_n": "INTEGER",
             "duration_s": "REAL", "drain_timeout_s": "REAL", "session_count": "INTEGER",
             "planned_requests": "INTEGER", "agentx_request_limit": "INTEGER",
             "max_active_sessions": "INTEGER", "max_inflight_requests": "INTEGER",
@@ -89,6 +91,7 @@ class Store:
             for name, kind in columns.items():
                 if name not in present:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+        migrate_client_latency(self.db)
         self.db.execute("UPDATE runs SET status='error',stop_reason='server_restarted',finished_at=?,error=? WHERE status='running'",
                         (utc_now(), "后台进程已重启，此测试已中断"))
 

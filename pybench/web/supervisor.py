@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from pybench.progress import ProgressTotals
+from pybench.engine_latency import engine_monitor
 from pybench.telemetry import utc_now
 from pybench.vllm_cache import CacheMeter
 from . import ROOT
@@ -167,7 +168,7 @@ class Supervisor:
         ident = run["id"]
         key = self.credentials.get(target["id"], "")
         try:
-            async with cache_monitor(self.store, self.root, run):
+            async with cache_monitor(self.store, self.root, run), engine_monitor(self.store, self.root, run):
                 await self.communicate(ident, active, worker_config(run, target, key, dataset, price, self.root))
         except Exception as exc:
             active.error = str(exc)

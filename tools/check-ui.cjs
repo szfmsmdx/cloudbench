@@ -69,12 +69,14 @@ fs.mkdirSync(output, { recursive: true });
     await page.locator('[name=request_count]').fill('3');
     await page.locator('[name=max_active_sessions]').fill('2');
     await page.locator('[name=max_inflight_requests]').fill('5');
-    await page.getByText('停止条件与缓存基线', { exact: true }).click();
+    await page.getByText('停止条件与引擎指标', { exact: true }).click();
     await page.locator('[name=duration_s]').fill('900');
     await page.locator('[name=drain_timeout_s]').fill('12');
     await page.locator('[name=require_full_baseline]').check();
     await goto('#run-button');
     await page.locator('#stop-run').waitFor({ state: 'visible' });
+    assert.equal(new URL(page.url()).hash, '#history/live');
+    assert(await page.locator('#view-targets').isHidden());
     assert.deepEqual(
       [
         submits[0].session_count,
@@ -117,6 +119,8 @@ fs.mkdirSync(output, { recursive: true });
     assert.match(await page.locator('#history-rows [data-run=live]').textContent(), /已完成/);
     assert.equal(await page.locator('#export-summary').getAttribute('href'), '/api/runs/archived/summary.csv');
     assert(!gets.some(([, url]) => url === '/api/runs/live'), 'do not fetch the unseen full report');
+    await goto('.nav-item[data-view=targets]');
+    assert(await page.locator('#result-panel').isHidden());
     await goto('#run-button');
     await page.locator('#stop-run').waitFor({ state: 'visible' });
     assert.equal(submits.length, 2);
@@ -144,6 +148,17 @@ fs.mkdirSync(output, { recursive: true });
       await page.locator('#sample-rows tr').first().innerText(),
       /失败[\s\S]+流在结束标记前断开/
     );
+    assert.equal(new URL(page.url()).hash, '#history/archived');
+    assert.equal(await page.locator('.nav-item[aria-current=page]').getAttribute('data-view'), 'history');
+    await page.goBack();
+    await page.locator('#view-history.active').waitFor();
+    await page.goForward();
+    await page.locator('#result-panel').waitFor();
+    await page.reload();
+    await page.locator('#result-panel').waitFor();
+    assert.equal(await page.locator('#export-summary').getAttribute('href'), '/api/runs/archived/summary.csv');
+    await page.locator('.report-back').click();
+    await page.locator('#view-history.active').waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     await goto('[data-view=overview].nav-item');
     await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('show'));
