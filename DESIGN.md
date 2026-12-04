@@ -42,7 +42,7 @@ AgentX 的 `planned_requests` 是根据所选树推算的模型请求数，受�
 
 延迟分位数（P50/P95/P99）只使用成功且有对应观测的样本。例如，10 秒内完成两条成功请求，一条上报 100 个输出 token，另一条未上报：请求吞吐为 0.2 请求/秒，用量覆盖为 1/2，整场输出吞吐未知。若第二条明确上报 0，则覆盖为 2/2，输出吞吐为 10 tok/s。时间曲线里的 `reported_output_tps` 只表示窗口内**已上报**的 token 增量；流式事件数/s 也不是 token/s。
 
-检查「定长输出」是否生效，要比较逐请求的 `requested_output_tokens` 与最终输出用量；汇总中的 `output_length_matched` / `output_length_checked` 分别是匹配数和可核对数。
+如果端点报告用量后又返回了新内容，却没再报告用量，先前的计数只计入时间曲线，不作为最终输出总量或计费依据。检查「定长输出」是否生效，要比较逐请求的 `requested_output_tokens` 与最终输出用量；汇总中的 `output_length_matched` / `output_length_checked` 分别是匹配数和可核对数。
 
 ## 缓存命中与成本
 
