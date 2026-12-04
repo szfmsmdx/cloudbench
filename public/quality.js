@@ -1,5 +1,13 @@
 import { $, api, fmt, setSelectOptions, toast } from './ui.js';
 import { renderQualityHistory, renderQualityResult } from './quality-result.js';
+
+// Separate responses can arrive out of order. A run never reopens or loses completed answers.
+function latestSummary(known, incoming) {
+  if (known && incoming.status === 'running' &&
+      (known.status !== 'running' || known.summary.completed > incoming.summary.completed)) return known;
+  return incoming;
+}
+
 export function mountQuality(getCatalog) {
   let qualityCurrent = null;
   let history = [];
@@ -7,15 +15,22 @@ export function mountQuality(getCatalog) {
   let qualityPoll = null;
   let version = 0;
   let listVersion = 0;
-  let ready = false;
-  let busy = false;
+  let listLoading = false;
+  let listFailures = 0;
+  let listError = '';
+  let ready = null;
   let submitting = false;
   const startButton = $('#quality-form button[type=submit]');
   function updateStartButton() {
     const hasTargets = getCatalog().targets.length > 0;
     const targetId = $('#quality-target').value;
-    startButton.disabled = !ready || busy || submitting || !targetId;
-    if (!hasTargets && ready && !busy) {
+    const busy = getCatalog().runs.some(r => r.status === 'running') || history.some(r => r.status === 'running');
+    startButton.disabled = !ready || !!listError || busy || submitting || !targetId;
+    if (listError) {
+      $('#quality-ready').textContent = '评测状态读取失败，将自动重试：' + listError;
+    } else if (ready == null) {
+      $('#quality-ready').textContent = '正在读取评测状态…';
+    } else if (!hasTargets && ready && !busy) {
       $('#quality-ready').innerHTML = '请先<a href="#targets" data-view="targets">添加模型端点</a>。';
     } else {
       $('#quality-ready').textContent = !ready
@@ -55,15 +70,19 @@ export function mountQuality(getCatalog) {
     updateStartButton();
   }
 
-  // Only poll the list separately when inspecting a different, finished evaluation.
+  // One timer owns list retries, including when no evaluation is running.
   function scheduleHistory() {
-    clearTimeout(historyTimer);
-    if (!qualityCurrent || !history.some((r) => r.status === 'running' && r.id !== qualityCurrent))
+    if (!listFailures && !history.some((r) => r.status === 'running' && r.id !== qualityCurrent)) {
+      clearTimeout(historyTimer);
+      historyTimer = null;
       return;
+    }
+    if (listLoading || historyTimer != null) return;
     historyTimer = setTimeout(() => {
+      historyTimer = null;
       if ($('#view-quality').classList.contains('active'))
         refreshQuality().catch((e) => toast(e.message, true));
-    }, 2000);
+    }, Math.min(10000, 2000 * Math.max(1, listFailures)));
   }
 
   async function refreshQuality() {
@@ -82,23 +101,30 @@ export function mountQuality(getCatalog) {
       (p) => `${p.provider} / ${p.model} · ${p.currency}`
     );
     clearTimeout(historyTimer);
+    historyTimer = null;
+    listLoading = true;
     let data;
     try {
       data = await api('/api/quality');
     } catch (error) {
       if (request !== listVersion) return;
-      ready = false;
-      startButton.disabled = true;
-      $('#quality-ready').textContent = '评测状态读取失败：' + error.message;
+      listLoading = false;
+      listFailures++;
+      listError = error.message;
+      updateStartButton();
       if (!qualityCurrent) $('#quality-history').textContent = '跑分记录读取失败。';
       scheduleHistory();
-      throw error;
+      return;
     }
     if (request !== listVersion) return;
+    listLoading = false;
+    listFailures = 0;
+    listError = '';
     ready = data.ready;
-    busy =
-      getCatalog().runs.some((r) => r.status === 'running') || data.runs.some((r) => r.status === 'running');
-    history = data.runs;
+    const known = new Map(history.map(r => [r.id, r]));
+    history = data.runs.map(r => latestSummary(known.get(r.id), r));
+    const selected = known.get(qualityCurrent);
+    if (selected && !history.some(r => r.id === qualityCurrent)) history.unshift(selected);
     renderQualityHistory(history, qualityCurrent);
     qualityEstimate();
     scheduleHistory();
@@ -123,22 +149,24 @@ export function mountQuality(getCatalog) {
       }
       if (thisVersion !== version) return false;
       failures = 0;
-      const wasRunning = history.some((r) => r.id === id && r.status === 'running');
+      const previous = history.find(r => r.id === id);
+      const { samples, ...summary } = run;
+      if (latestSummary(previous, summary) !== summary) {
+        // The list already observed a later point. Read the matching full detail.
+        qualityPoll = setTimeout(read, 2000);
+        return false;
+      }
       const focusId = document.activeElement.closest('[data-quality-run]')?.dataset.qualityRun;
-      history = history.map((item) =>
-        item.id === run.id ? { ...item, status: run.status, summary: run.summary } : item
-      );
+      history = previous ? history.map(item => item.id === id ? summary : item) : [summary, ...history];
       renderQualityHistory(history, id);
       if (focusId)
         $('#quality-history')
           .querySelector(`[data-quality-run="${CSS.escape(focusId)}"]`)
           ?.focus({ preventScroll: true });
       renderQualityResult(run);
-      busy = run.status === 'running' || getCatalog().runs.some(r => r.status === 'running') ||
-        history.some(r => r.status === 'running');
       updateStartButton();
       if (run.status === 'running') qualityPoll = setTimeout(read, 2000);
-      if (run.status !== 'running' && wasRunning)
+      if (run.status !== 'running' && previous?.status === 'running' && !listLoading)
         refreshQuality().catch((e) => toast(e.message, true));
       else scheduleHistory();
       return true;

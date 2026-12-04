@@ -6,6 +6,7 @@ const fs = require('node:fs'),
   os = require('node:os'),
   assert = require('node:assert/strict');
 const { serve, submits, gets, qualityPosts, failures, finishActiveRun } = require('./ui-fixture.cjs');
+const { checkQualityState } = require('./check-quality-state.cjs');
 const output =
   process.env.UI_SCREENSHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'cloudbench-ui-'));
 fs.mkdirSync(output, { recursive: true });
@@ -240,6 +241,8 @@ fs.mkdirSync(output, { recursive: true });
     assert(await page.locator('#quality-cancel').isHidden());
     assert.deepEqual(gets.filter(([method, url]) => method === 'POST' && url.startsWith('/api/quality/')),
       [['POST', '/api/quality/qnew/cancel']]);
+    const base = `http://127.0.0.1:${serve.address().port}`;
+    await Promise.all([false, true].map(delayList => checkQualityState(browser, base, delayList)));
     assert.deepEqual(errors, []);
     assert.deepEqual(failures, []);
     console.log(
