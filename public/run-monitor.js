@@ -2,10 +2,10 @@ import { $, api, toast } from './ui.js';
 import { renderRun } from './results.js';
 export function mountRunMonitor({ getCatalog, onFinished, showResults }) {
   let timer,
+    watchVersion = 0,
     selection = 0,
     selectedRun;
   async function open(id, navigate = true) {
-    clearTimeout(timer);
     const version = ++selection;
     const base = `/api/runs/${encodeURIComponent(id)}`,
       stale = () => version !== selection;
@@ -23,15 +23,24 @@ export function mountRunMonitor({ getCatalog, onFinished, showResults }) {
         navigate = false;
       }
     }
+    if (known && known.status !== 'running') {
+      show(await api(base), false);
+      return;
+    }
+    // Selecting an archived report changes what is rendered, not which run owns the slot.
+    clearTimeout(timer);
+    const watch = ++watchVersion;
     async function poll() {
       const query = new URLSearchParams();
       if (cursors.sample != null) query.set('after_sample', cursors.sample);
       if (cursors.tick != null) query.set('after_tick', cursors.tick);
       const d = await api(`${base}/progress${query.size ? '?' + query : ''}`);
-      if (stale()) return;
+      if (watch !== watchVersion) return;
       if (d.run.status !== 'running') {
-        show(await api(base), false);
-        if (!stale()) await onFinished();
+        await Promise.all([
+          stale() ? null : api(base).then((data) => show(data, false)),
+          onFinished()
+        ]);
         return;
       }
       // Only appended completion records, never a full run payload on a live poll.
@@ -49,23 +58,19 @@ export function mountRunMonitor({ getCatalog, onFinished, showResults }) {
       try {
         await poll();
       } catch (e) {
-        if (stale()) return;
-        toast(e.message, true);
-        if (++failures < 3) timer = setTimeout(tick, 2000);
-        else
-          $('#result-note').textContent = '实时更新已暂停。可从测试记录重新打开；测试仍在服务端运行。';
+        if (watch !== watchVersion) return;
+        if (++failures === 1) toast(e.message, true);
+        if (!stale() && failures >= 3)
+          $('#result-note').textContent = '暂时无法读取测试状态，连接恢复后将自动更新。';
+        timer = setTimeout(tick, Math.min(10000, failures * 2000));
       }
     }
-    if (known && known.status !== 'running') {
-      show(await api(base), false);
-      return;
-    }
-    await poll();
+    await tick();
   }
   for (const action of ['stop', 'cancel']) {
     const button = $('#' + action + '-run');
     button.addEventListener('click', async () => {
-      const id = selectedRun?.id;
+      const id = selectedRun?.id, version = selection;
       if (
         !id ||
         (action === 'cancel' &&
@@ -76,7 +81,7 @@ export function mountRunMonitor({ getCatalog, onFinished, showResults }) {
       try {
         await api(`/api/runs/${id}/${action}`, { method: 'POST' });
         toast(action === 'stop' ? '已请求停止新发，等待在途请求收尾。' : '已请求立即终止。');
-        await open(id, false);
+        if (version === selection && selectedRun?.status === 'running') await open(id, false);
       } catch (e) {
         toast(e.message, true);
       } finally {

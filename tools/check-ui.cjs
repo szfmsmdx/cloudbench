@@ -5,7 +5,7 @@ const fs = require('node:fs'),
   path = require('node:path'),
   os = require('node:os'),
   assert = require('node:assert/strict');
-const { serve, submits, gets, qualityPosts, failures } = require('./ui-fixture.cjs');
+const { serve, submits, gets, qualityPosts, failures, finishActiveRun } = require('./ui-fixture.cjs');
 const output =
   process.env.UI_SCREENSHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'cloudbench-ui-'));
 fs.mkdirSync(output, { recursive: true });
@@ -106,6 +106,19 @@ fs.mkdirSync(output, { recursive: true });
     await page.locator('#result-panel').scrollIntoViewIfNeeded();
     await page.locator('#result-title').evaluate((e) => e.scrollIntoView({ block: 'start' }));
     await page.screenshot({ path: path.join(output, 'live-desktop.png') });
+    // Reading an archived report must not stop observing the single active slot.
+    await goto('.nav-item[data-view=history]');
+    await goto('#history-rows [data-run=archived]');
+    await page.getByText('已结束', { exact: true }).waitFor();
+    assert(await page.locator('#run-button').isDisabled());
+    finishActiveRun();
+    await page.waitForFunction(() => !document.querySelector('#run-button').disabled, null, { timeout: 5000 });
+    assert.match(await page.locator('#history-rows [data-run=live]').textContent(), /已完成/);
+    assert.equal(await page.locator('#export-summary').getAttribute('href'), '/api/runs/archived/summary.csv');
+    assert(!gets.some(([, url]) => url === '/api/runs/live'), 'do not fetch the unseen full report');
+    await goto('#run-button');
+    await page.locator('#stop-run').waitFor({ state: 'visible' });
+    assert.equal(submits.length, 2);
     await goto('#stop-run');
     await page.getByText(/已停止新发，正在收尾/).waitFor();
     assert(await page.locator('#stop-run').isHidden());
@@ -167,8 +180,33 @@ fs.mkdirSync(output, { recursive: true });
     assert.match(await page.locator('#quality-progress').innerText(), /记录值：请求关闭思考/);
     await goto('#quality-samples summary');
     assert.match(await page.locator('#quality-samples pre').innerText(), /测试题目/);
+    // The second detail read fails; the third must recover without reselecting.
+    // Hold the following read and stop response while the user selects an older run.
+    let detailReads = 0, holdRead, holdStop;
+    const delayedRead = new Promise(resolve => { holdRead = resolve; });
+    const delayedStop = new Promise(resolve => { holdStop = resolve; });
+    await page.route('**/api/quality/qnew', async route => {
+      const read = ++detailReads;
+      if (read === 2) return route.fulfill({ status: 503, json: { error: 'temporary fixture failure' } });
+      const response = await route.fetch();
+      if (read === 1) {
+        const run = await response.json();
+        run.samples = run.samples.slice(0, 1);
+        Object.assign(run.summary, { completed: 1, errors: 0, accuracy: 100, completion_tokens: 3 });
+        await route.fulfill({ json: run });
+      } else if (read === 4) holdRead(() => route.fulfill({ response }));
+      else await route.fulfill({ response });
+    });
+    await page.route('**/api/quality/qnew/cancel', async route => {
+      const response = await route.fetch();
+      holdStop(() => route.fulfill({ response }));
+    });
     await goto('#quality-form button[type=submit]');
     await page.getByText(/最后一个非空行必须是 ANSWER/).waitFor();
+    assert.match(await page.locator('#quality-progress').innerText(), /1 \/ 198/);
+    await page.getByText(/跑分详情读取失败，将自动重试/).waitFor({ timeout: 6000 });
+    await page.locator('#quality-progress').filter({ hasText: /2 \/ 198/ }).waitFor({ timeout: 6000 });
+    const nextPoll = page.waitForRequest('**/api/quality/qnew', { timeout: 6000 });
     assert.match(
       await page.locator('#quality-metrics').innerText(),
       /1 \/ 2 题有输出 usage，已上报 3 tokens/
@@ -185,6 +223,23 @@ fs.mkdirSync(output, { recursive: true });
       await page.locator('#quality-export').getAttribute('href'),
       '/api/quality/qnew/export'
     );
+    await nextPoll;
+    const releaseRead = await delayedRead;
+    const stopping = page.waitForRequest('**/api/quality/qnew/cancel', { timeout: 6000 });
+    await goto('#quality-cancel');
+    await stopping;
+    const releaseStop = await delayedStop;
+    await goto('[data-quality-run=qold]');
+    await page.getByText(/旧版取最后一个匹配的 ANSWER 行/).waitFor();
+    const listUpdated = page.waitForResponse(r => r.url().endsWith('/api/quality') && r.ok());
+    await releaseRead();
+    await releaseStop();
+    await listUpdated;
+    await page.locator('[data-quality-run=qnew] .status.cancelled').waitFor();
+    assert.equal(await page.locator('#quality-export').getAttribute('href'), '/api/quality/qold/export');
+    assert(await page.locator('#quality-cancel').isHidden());
+    assert.deepEqual(gets.filter(([method, url]) => method === 'POST' && url.startsWith('/api/quality/')),
+      [['POST', '/api/quality/qnew/cancel']]);
     assert.deepEqual(errors, []);
     assert.deepEqual(failures, []);
     console.log(

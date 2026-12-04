@@ -6,6 +6,7 @@ export function mountQuality(getCatalog) {
   let historyTimer;
   let qualityPoll = null;
   let version = 0;
+  let listVersion = 0;
   let ready = false;
   let busy = false;
   let submitting = false;
@@ -66,6 +67,7 @@ export function mountQuality(getCatalog) {
   }
 
   async function refreshQuality() {
+    const request = ++listVersion;
     const state = getCatalog();
     setSelectOptions(
       $('#quality-target'),
@@ -84,15 +86,18 @@ export function mountQuality(getCatalog) {
     try {
       data = await api('/api/quality');
     } catch (error) {
+      if (request !== listVersion) return;
       ready = false;
       startButton.disabled = true;
       $('#quality-ready').textContent = '评测状态读取失败：' + error.message;
       if (!qualityCurrent) $('#quality-history').textContent = '跑分记录读取失败。';
+      scheduleHistory();
       throw error;
     }
+    if (request !== listVersion) return;
     ready = data.ready;
     busy =
-      state.runs.some((r) => r.status === 'running') || data.runs.some((r) => r.status === 'running');
+      getCatalog().runs.some((r) => r.status === 'running') || data.runs.some((r) => r.status === 'running');
     history = data.runs;
     renderQualityHistory(history, qualityCurrent);
     qualityEstimate();
@@ -103,29 +108,42 @@ export function mountQuality(getCatalog) {
   async function loadQuality(id) {
     const thisVersion = ++version;
     clearTimeout(qualityPoll);
-    const run = await api(`/api/quality/${encodeURIComponent(id)}`);
-    if (thisVersion !== version) return;
+    if (id !== qualityCurrent) $('#quality-result').hidden = true;
     qualityCurrent = id;
-    const focusId = document.activeElement.closest('[data-quality-run]')?.dataset.qualityRun;
-    history = history.map((item) =>
-      item.id === run.id ? { ...item, status: run.status, summary: run.summary } : item
-    );
-    renderQualityHistory(history, id);
-    if (focusId)
-      $('#quality-history')
-        .querySelector(`[data-quality-run="${CSS.escape(focusId)}"]`)
-        ?.focus({ preventScroll: true });
-    renderQualityResult(run);
-    if (run.status === 'running')
-      qualityPoll = setTimeout(async () => {
-        try {
-          await loadQuality(id);
-          if ($('#quality-cancel').hidden) await refreshQuality();
-        } catch (e) {
-          toast(e.message, true);
-        }
-      }, 2000);
-    else scheduleHistory();
+    let failures = 0;
+    async function read() {
+      let run;
+      try {
+        run = await api(`/api/quality/${encodeURIComponent(id)}`);
+      } catch (error) {
+        if (thisVersion !== version) return false;
+        if (++failures === 1) toast('跑分详情读取失败，将自动重试：' + error.message, true);
+        qualityPoll = setTimeout(read, Math.min(10000, 2000 * failures));
+        return false;
+      }
+      if (thisVersion !== version) return false;
+      failures = 0;
+      const wasRunning = history.some((r) => r.id === id && r.status === 'running');
+      const focusId = document.activeElement.closest('[data-quality-run]')?.dataset.qualityRun;
+      history = history.map((item) =>
+        item.id === run.id ? { ...item, status: run.status, summary: run.summary } : item
+      );
+      renderQualityHistory(history, id);
+      if (focusId)
+        $('#quality-history')
+          .querySelector(`[data-quality-run="${CSS.escape(focusId)}"]`)
+          ?.focus({ preventScroll: true });
+      renderQualityResult(run);
+      busy = run.status === 'running' || getCatalog().runs.some(r => r.status === 'running') ||
+        history.some(r => r.status === 'running');
+      updateStartButton();
+      if (run.status === 'running') qualityPoll = setTimeout(read, 2000);
+      if (run.status !== 'running' && wasRunning)
+        refreshQuality().catch((e) => toast(e.message, true));
+      else scheduleHistory();
+      return true;
+    }
+    return read();
   }
 
   $('#quality-form').addEventListener('input', qualityEstimate);
@@ -134,6 +152,7 @@ export function mountQuality(getCatalog) {
     if (startButton.disabled) return;
     submitting = true;
     updateStartButton();
+    const selection = version;
     try {
       const data = Object.fromEntries(new FormData(event.currentTarget));
       const thinkingMode = data.thinking_mode || 'thinking';
@@ -148,10 +167,9 @@ export function mountQuality(getCatalog) {
       const target = getCatalog().targets.find((t) => t.id === data.target_id);
       if (target && !target.has_key) toast('若端点需要认证，请先在模型端点中设置密钥');
       const run = await api('/api/quality', { method: 'POST', body: JSON.stringify(data) });
-      qualityCurrent = run.id;
-      await loadQuality(run.id);
+      if (selection === version && await loadQuality(run.id) && qualityCurrent === run.id)
+        $('#quality-title').focus();
       await refreshQuality();
-      $('#quality-title').focus();
     } catch (e) {
       toast(e.message, true);
     } finally {
@@ -160,20 +178,25 @@ export function mountQuality(getCatalog) {
     }
   });
   $('#quality-cancel').addEventListener('click', async () => {
+    const id = qualityCurrent, selection = version;
+    const button = $('#quality-cancel');
+    button.disabled = true;
     try {
-      await api(`/api/quality/${qualityCurrent}/cancel`, { method: 'POST' });
-      await loadQuality(qualityCurrent);
+      await api(`/api/quality/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+      if (selection === version) await loadQuality(id);
       await refreshQuality();
     } catch (e) {
       toast(e.message, true);
+    } finally {
+      button.disabled = false;
     }
   });
   $('#quality-history').addEventListener('click', (event) => {
     const button = event.target.closest('[data-quality-run]');
     if (button)
       loadQuality(button.dataset.qualityRun)
-        .then(() => {
-          if (qualityCurrent === button.dataset.qualityRun) $('#quality-title').focus();
+        .then((loaded) => {
+          if (loaded && qualityCurrent === button.dataset.qualityRun) $('#quality-title').focus();
         })
         .catch((e) => toast(e.message, true));
   });

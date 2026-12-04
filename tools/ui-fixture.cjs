@@ -191,7 +191,7 @@ const serve = http.createServer(async (req, res) => {
           id: 'qnew',
           method: 'cloudbench-gpqa-diamond-v2',
           count: 198,
-          status: 'cancelled',
+          status: 'running',
           target_name: '兼容端点',
           effective_config: { protocol: 'anthropic', unsupported_options: ['chat_template_kwargs'] },
           summary: {
@@ -219,6 +219,10 @@ const serve = http.createServer(async (req, res) => {
         d = { id: 'qnew' };
       } else if (u === '/api/quality')
         d = { ready: true, runs: qualityRuns.map(({ samples, ...r }) => r) };
+      else if (u === '/api/quality/qnew/cancel' && req.method === 'POST') {
+        qualityRuns.find(r => r.id === 'qnew').status = 'cancelled';
+        d = { ok: true };
+      }
       else if (u.startsWith('/api/quality/')) d = qualityRuns.find((r) => u === '/api/quality/' + r.id);
       else if (u === '/api/runs' && req.method === 'POST') {
         let body = '';
@@ -298,4 +302,10 @@ const serve = http.createServer(async (req, res) => {
   }
 });
 
-module.exports = { serve, submits, gets, qualityPosts, failures };
+function finishActiveRun() {
+  if (active?.status !== 'running') throw Error('No running fixture to finish');
+  active.status = 'completed';
+  active.stop_reason = 'workload_exhausted';
+}
+
+module.exports = { serve, submits, gets, qualityPosts, failures, finishActiveRun };
