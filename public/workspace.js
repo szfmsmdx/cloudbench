@@ -1,18 +1,18 @@
-import { $, dateTime, escapeHtml, fmt, statusHtml, toast } from './ui.js';
+import { $, dateTime, escapeHtml, fmt, statusHtml } from './ui.js';
 
 function runRow(run, history = false) {
   const model = escapeHtml(run.model), dataset = escapeHtml(run.dataset_name);
   const description = history ? model : [model, dataset].filter(Boolean).join(' · ');
   const started = dateTime(run.started_at);
-  return `<button type="button" class="record-row${history ? ' history-row' : ''}" data-run="${escapeHtml(run.id)}">
+  return `<a href="#history/${encodeURIComponent(run.id)}" class="record-row${history ? ' history-row' : ''}" data-run="${escapeHtml(run.id)}">
     <span class="record-identity"><strong>${escapeHtml(run.target_name)}</strong><small title="${description}">${description}</small></span>
     ${history ? `<span class="record-workload"><span>${dataset || '—'}</span><small>计划 ${fmt(run.request_count, 0)} 个请求</small></span>` : ''}
     <span class="record-state">${statusHtml(run.status)}<time datetime="${escapeHtml(run.started_at)}">${escapeHtml(started)}</time></span>
     <svg class="icon record-arrow" aria-hidden="true"><use href="#i-arrow" /></svg>
-  </button>`;
+  </a>`;
 }
 
-export function mountWorkspace({ openRun, startRun, getCatalog }) {
+export function mountWorkspace({ startRun, getCatalog }) {
   let expanded = false;
   function render() {
     const state = getCatalog();
@@ -42,13 +42,8 @@ export function mountWorkspace({ openRun, startRun, getCatalog }) {
     render();
   });
   $('#hero-start').addEventListener('click', startRun);
-  for (const parent of [$('#history-rows'), $('#overview-recent')]) {
-    parent.addEventListener('click', (e) => {
-      if (e.target.closest('[data-start-run]')) return startRun();
-      const link = e.target.closest('[data-run]');
-      if (!link) return;
-      openRun(link.dataset.run).catch((e) => toast(e.message, true));
-    });
-  }
+  $('#history-rows').addEventListener('click', (e) => {
+    if (e.target.closest('[data-start-run]')) startRun();
+  });
   return render;
 }

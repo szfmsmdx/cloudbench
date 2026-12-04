@@ -143,10 +143,12 @@
   margin: 0 0 4px;
 }
 /* Performance report: one reading order, shared sheet headers, units in the table head. */
-.run-report { margin-top: var(--section-gap); }
+.report-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 16px; color: var(--muted); text-decoration: none; }
+.report-back:hover { color: var(--color-ink); text-decoration: underline; }
+.run-report { margin-top: 0; }
 .run-report > .sheet + .sheet { margin-top: 24px; }
 .report-header { margin-bottom: 20px; }
-.report-header h2 { margin: 4px 0; overflow-wrap: anywhere; }
+.report-header h1 { margin: 4px 0; overflow-wrap: anywhere; }
 .report-mode { color: var(--muted); font-size: 12px; font-weight: 500; }
 .report-status { display: inline-flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 13px; }
 .report-status::before { content: ''; height: 7px; width: 7px; flex: none; background: currentColor; border-radius: 50%; }

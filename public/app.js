@@ -11,22 +11,27 @@ import { mountQuality } from './quality.js';
 let catalog = { targets: [], prices: [], datasets: [], runs: [] };
 const getCatalog = () => catalog;
 const refreshQuality = mountQuality(getCatalog);
-const navigation = mountNavigation((name) => {
+const navigation = mountNavigation((name, id) => {
   if (name === 'quality') refreshQuality().catch(showError);
+  if (name === 'report') {
+    $('#view-report').focus({ preventScroll: true });
+    $('#result-panel').hidden = true;
+    $('#report-state').hidden = false;
+    $('#report-state').textContent = '正在读取测试结果…';
+    openRun(id).catch((e) => {
+      if (location.hash === '#history/' + encodeURIComponent(id)) $('#report-state').textContent = e.message;
+    });
+  }
 });
 const openRun = mountRunMonitor({
   getCatalog,
-  onFinished: refresh,
-  showResults() {
-    navigation.view('targets');
-    $('#result-panel').scrollIntoView({ block: 'start' });
-  }
+  onFinished: refresh
 });
 const form = mountRunForm({
   getCatalog,
   async onCreated(id) {
     await refresh();
-    await openRun(id);
+    navigation.view('report', id);
   }
 });
 const renderCatalog = mountCatalog({
@@ -37,7 +42,6 @@ const renderCatalog = mountCatalog({
 });
 const renderWorkspace = mountWorkspace({
   getCatalog,
-  openRun,
   startRun() {
     navigation.view('targets');
     const saved = catalog.targets.length > 0;
@@ -63,8 +67,8 @@ async function refresh() {
 }
 async function start() {
   await refresh();
-  navigation.fromHash();
   const active = catalog.runs.find((r) => r.status === 'running');
-  if (active) await openRun(active.id, false);
+  if (active && location.hash !== '#history/' + encodeURIComponent(active.id)) openRun(active.id).catch(showError);
+  navigation.fromHash();
 }
 start().catch(showError);

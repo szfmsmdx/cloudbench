@@ -1,11 +1,11 @@
 import { $, api, toast } from './ui.js';
 import { renderRun } from './results.js';
-export function mountRunMonitor({ getCatalog, onFinished, showResults }) {
+export function mountRunMonitor({ getCatalog, onFinished }) {
   let timer,
     watchVersion = 0,
     selection = 0,
     selectedRun;
-  async function open(id, navigate = true) {
+  async function open(id) {
     const version = ++selection;
     const base = `/api/runs/${encodeURIComponent(id)}`,
       stale = () => version !== selection;
@@ -15,17 +15,18 @@ export function mountRunMonitor({ getCatalog, onFinished, showResults }) {
       failures = 0;
     const known = getCatalog().runs.find((r) => r.id === id);
     function show(data, live) {
-      if (stale()) return;
+      if (stale() || location.hash !== '#history/' + encodeURIComponent(id)) return;
       selectedRun = data.run;
+      $('#report-state').hidden = true;
       renderRun(data, live);
-      if (navigate) {
-        showResults();
-        navigate = false;
-      }
     }
-    if (known && known.status !== 'running') {
-      show(await api(base), false);
-      return;
+    if (known?.status !== 'running') {
+      const data = await api(base);
+      if (stale()) return;
+      if (data.run.status !== 'running') {
+        show(data, false);
+        return;
+      }
     }
     // Selecting an archived report changes what is rendered, not which run owns the slot.
     clearTimeout(timer);
@@ -60,8 +61,10 @@ export function mountRunMonitor({ getCatalog, onFinished, showResults }) {
       } catch (e) {
         if (watch !== watchVersion) return;
         if (++failures === 1) toast(e.message, true);
-        if (!stale() && failures >= 3)
-          $('#result-note').textContent = '暂时无法读取测试状态，连接恢复后将自动更新。';
+        if (!stale() && location.hash === '#history/' + encodeURIComponent(id) && failures >= 3) {
+          const message = $('#result-panel').hidden ? $('#report-state') : $('#result-note');
+          message.textContent = '暂时无法读取测试状态，连接恢复后将自动更新。';
+        }
         timer = setTimeout(tick, Math.min(10000, failures * 2000));
       }
     }
@@ -81,7 +84,7 @@ export function mountRunMonitor({ getCatalog, onFinished, showResults }) {
       try {
         await api(`/api/runs/${id}/${action}`, { method: 'POST' });
         toast(action === 'stop' ? '已请求停止新发，等待在途请求收尾。' : '已请求立即终止。');
-        if (version === selection && selectedRun?.status === 'running') await open(id, false);
+        if (version === selection && selectedRun?.status === 'running') await open(id);
       } catch (e) {
         toast(e.message, true);
       } finally {

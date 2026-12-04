@@ -57,12 +57,12 @@ function mountShortcuts() {
 }
 export function mountNavigation(onChange) {
   mountShortcuts();
-  function view(name) {
+  function view(name, id) {
     document
       .querySelectorAll('.view')
       .forEach((el) => el.classList.toggle('active', el.id === `view-${name}`));
     document.querySelectorAll('.nav-item').forEach((el) => {
-      const active = el.dataset.view === name;
+      const active = el.dataset.view === (name === 'report' ? 'history' : name);
       el.classList.toggle('active', active);
       if (active) el.setAttribute('aria-current', 'page');
       else el.removeAttribute('aria-current');
@@ -72,11 +72,13 @@ export function mountNavigation(onChange) {
       targets: '模型端点',
       quality: '正确性跑分',
       prices: '价格目录',
-      history: '测试记录'
+      history: '测试记录',
+      report: '性能测试结果'
     }[name];
-    if (location.hash !== '#' + name) history.pushState(null, '', '#' + name);
+    const hash = name === 'report' ? '#history/' + encodeURIComponent(id) : '#' + name;
+    if (location.hash !== hash) history.pushState(null, '', hash);
     window.scrollTo({ top: 0, behavior: 'instant' });
-    onChange(name);
+    onChange(name, id);
   }
   document.addEventListener('click', (e) => {
     const link = e.target.closest('[data-view]');
@@ -86,8 +88,10 @@ export function mountNavigation(onChange) {
   });
   const fromHash = () => {
     const name = location.hash.slice(1) || 'overview';
-    if (document.getElementById('view-' + name)) view(name);
+    const report = /^history\/([\w-]+)$/.exec(name);
+    if (report) return view('report', report[1]);
+    view(name !== 'report' && document.getElementById('view-' + name) ? name : 'overview');
   };
-  window.addEventListener('popstate', fromHash);
+  window.addEventListener('hashchange', fromHash);
   return { view, fromHash };
 }
