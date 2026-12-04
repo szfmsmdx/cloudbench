@@ -17,7 +17,7 @@ SERIES = {
 }
 
 
-def decode(text, model, ranks):
+def decode(text, model, ranks, diagnostics=None):
     values = {}
     for line in text.splitlines():
         metric, sep, tail = line.partition('{')
@@ -37,6 +37,9 @@ def decode(text, model, ranks):
         if value.is_finite() and value >= 0 and value == value.to_integral_value():
             values[key] = int(value)
     ids = {engine for engine, field in values if field in DEVICE_FIELDS}
+    if diagnostics is not None:
+        diagnostics.update(observed_ranks=len(ids), complete_ranks=sum(
+            all((engine, field) in values for field in SERIES.values()) for engine in ids))
     if len(ids) != ranks or any((engine, field) not in values for engine in ids for field in DEVICE_FIELDS):
         return None
     return {k: v for k, v in values.items() if k[0] in ids}
@@ -48,6 +51,7 @@ class CacheMeter:
         self.base = self.previous = None
         self.reset = False
         self.invalid_fields = set()
+        self.diagnostics = {}
 
     @classmethod
     def for_run(cls, db, root, run):
@@ -56,12 +60,36 @@ class CacheMeter:
         config = json.loads(path.read_text()).get(run['target_id'])
         return cls(db,run,config) if config else None
 
+    @classmethod
+    async def prepare(cls, db, root, run):
+        """Take the baseline before the worker is started; persist the decision even on rejection."""
+        meter = cls.for_run(db, root, run)
+        required = bool(run.get('require_full_baseline') or (meter and meter.config.get('require_full_baseline')))
+        receipt = {'required': required, 'expected_ranks': None, 'observed_ranks': None,
+                   'complete_ranks': None, 'status': 'not_configured'}
+        if meter:
+            await meter.start()
+            receipt.update(expected_ranks=meter.config['ranks'], **meter.diagnostics)
+            if meter.base is not None:
+                complete = sum(all((engine, field) in meter.base for field in SERIES.values())
+                               for engine in meter.engines)
+                receipt.update(observed_ranks=len(meter.engines), complete_ranks=complete,
+                               status='ready' if complete == meter.config['ranks'] else 'partial')
+            else:
+                receipt['status'] = 'partial' if receipt['observed_ranks'] else 'unavailable'
+        db.execute('UPDATE runs SET require_full_baseline=?,cache_baseline=? WHERE id=?',
+                   (int(required), json.dumps(receipt), run['id']))
+        if required and receipt['status'] != 'ready':
+            raise ValueError('未取得完整的 vLLM GPU/CPU 缓存基线；未开始发压。'
+                             '请检查专用 metrics 配置、模型名称与各 rank 的四组计数。')
+        return meter
+
     async def read(self):
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60, connect=3)) as session:
                 async with session.get(self.config['url']) as resp:
                     resp.raise_for_status()
-                    return decode(await resp.text(),self.run['model'],self.config['ranks'])
+                    return decode(await resp.text(),self.run['model'],self.config['ranks'], self.diagnostics)
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError):
             return None
 

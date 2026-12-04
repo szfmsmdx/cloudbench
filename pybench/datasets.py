@@ -45,12 +45,15 @@ def prompt_budget(context_limit: int, output_limit: int) -> int:
     return limit
 
 
+def _eligible(length: int, minimum: int, limit: int, truncate: bool) -> bool:
+    return length >= minimum and (truncate or length <= limit)
+
+
 def eligible_count(kind: str, root: Path, context_limit: int, output_limit: int, minimum: int = 0) -> int:
     limit = prompt_budget(context_limit, output_limit)
     counts = token_counts(kind, root)
-    if kind in TRUNCATE_KINDS:
-        return len(counts)
-    count = sum(minimum <= length <= limit for length in counts)
+    truncate = kind in TRUNCATE_KINDS
+    count = sum(_eligible(length, minimum, limit, truncate) for length in counts)
     if count == 0:
         raise ValueError("当前上下文上限下没有可用样本")
     return count
@@ -88,7 +91,7 @@ def load_local_items(kind: str, root: Path, context_limit: int, output_limit: in
                     if index >= len(counts):
                         raise ValueError("LongBench token 索引与原始文件不匹配")
                     text = f"{row.get('context') or ''}\n{row.get('input') or ''}".strip()
-                    if text and minimum <= counts[index] <= prompt_limit:
+                    if text and _eligible(counts[index], minimum, prompt_limit, truncate):
                         items.append({"index": index, "messages": [{"role": "user", "content": text}]})
                     index += 1
         if index != len(counts):
@@ -105,9 +108,7 @@ def load_local_items(kind: str, root: Path, context_limit: int, output_limit: in
                 row_count += 1
                 if index >= len(counts):
                     raise ValueError("LongBench v2 token 索引与原始文件不匹配")
-                if counts[index] < minimum:
-                    continue
-                if not truncate and counts[index] > prompt_limit:
+                if not _eligible(counts[index], minimum, prompt_limit, truncate):
                     continue
                 context = row.get('context') or ''
                 if truncate and counts[index] > prompt_limit * truncate_ratio:

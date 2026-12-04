@@ -10,8 +10,7 @@ from pathlib import Path
 
 
 def cache_index(root, key='agentx'):
-    path = Path(root) / 'datasets' / 'prepared' / key / 'index.dat'
-    return path
+    return Path(root) / 'datasets' / 'prepared' / key / 'index.dat'
 
 
 def catalog_entry(root, key='agentx'):
@@ -21,7 +20,7 @@ def catalog_entry(root, key='agentx'):
     index = json.loads(path.read_text(encoding='utf-8'))
     roots = [identity for identity in index['conversation_ids'] if '::' not in identity]
     packed = key == 'agentx-ds1017'
-    files = ('counts.json', 'dependencies.json', 'ready', 'turns.sqlite') if packed else ('counts.json', 'dependencies.json')
+    files = ('counts.json', 'dependencies.json', 'ready', 'turns.sqlite') if packed else ('counts.json', 'dependencies.json', 'dataset.dat')
     return {'ready': bool(roots) and all(path.with_name(name).is_file() for name in files),
             'item_count': len(roots), 'source_total': 393,
             'complete': len(roots) == 393, 'scope': '全部 393 条' if len(roots) == 393 else f'已转换 {len(roots)} 条',

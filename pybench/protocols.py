@@ -29,17 +29,53 @@ def target_endpoint(target):
     return target.get('endpoint_url') or endpoint_url(target['base_url'])
 
 
+def request_headers(target, api_key=None):
+    key = target.get('api_key') if api_key is None else api_key
+    headers = {'Content-Type': 'application/json'}
+    if target_protocol(target) == 'anthropic':
+        headers['anthropic-version'] = '2023-06-01'
+        if key:
+            headers['x-api-key'] = key
+    elif key:
+        headers['Authorization'] = f'Bearer {key}'
+    return headers
+
+
+def generation_options(target, run):
+    """Options actually put on the wire, not promises about provider behavior."""
+    options = {}
+    if target_protocol(target) == 'openai':
+        if run.get('chat_template_kwargs'):
+            options['chat_template_kwargs'] = run['chat_template_kwargs']
+        if run.get('ignore_eos'):
+            options['ignore_eos'] = True
+        if run.get('include_usage', True):
+            options['stream_options'] = {'include_usage': True}
+    return options
+
+
+def effective_generation(target, requested, *, trajectory=False, streaming=True):
+    protocol = target_protocol(target)
+    wire = generation_options(target, requested)
+    omitted = [name for name in ('ignore_eos', 'chat_template_kwargs')
+               if requested.get(name) and name not in wire]
+    fixed = bool(wire.get('ignore_eos'))
+    if trajectory and not fixed:
+        raise ValueError('AgentX 要求按轨迹长度生成；此端点不能透传 ignore_eos，请选择支持该参数的 OpenAI 兼容端点')
+    return {'protocol': protocol, 'stream': streaming, 'max_tokens': requested['max_tokens'],
+            'ignore_eos': fixed, 'chat_template_kwargs': wire.get('chat_template_kwargs'),
+            'output_length_mode': 'trace' if trajectory else 'fixed_requested' if fixed else 'natural',
+            'usage_mode': 'native' if protocol == 'anthropic' or not streaming else
+                          ('requested' if 'stream_options' in wire else 'not_requested'),
+            'unsupported_options': omitted}
+
+
 def request_body(target, run, item):
     body = {'model': target['model'], 'messages': item['messages'], 'max_tokens': item.get('output_tokens', run['max_tokens']), 'stream': True}
     if target_protocol(target) == 'openai':
+        body.update(generation_options(target, run))
         if item.get('tools'):
             body['tools'] = item['tools']
-        if run.get('chat_template_kwargs'):
-            body['chat_template_kwargs'] = run['chat_template_kwargs']
-        if run.get('ignore_eos'):
-            body['ignore_eos'] = True
-        if run.get('include_usage', True):
-            body['stream_options'] = {'include_usage': True}
         return body
     messages, system = [], []
     for original in item['messages']:

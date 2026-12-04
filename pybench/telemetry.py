@@ -2,17 +2,31 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 
-def percentile(values: list[float], fraction: float, digits: int = 3) -> float | None:
-    if not values:
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _quantile(ordered, fraction, digits):
+    if not ordered:
         return None
-    ordered = sorted(values)
     position = (len(ordered) - 1) * fraction
     lo = int(position)
     hi = min(lo + 1, len(ordered) - 1)
     return round(ordered[lo] + (ordered[hi] - ordered[lo]) * (position - lo), digits)
+
+
+def percentile(values: list[float], fraction: float, digits: int = 3) -> float | None:
+    return _quantile(sorted(values), fraction, digits)
+
+
+def percentiles(values, digits=2):
+    """Compute the report's three percentiles with one sort, including pooled ITL gaps."""
+    ordered = sorted(values)
+    return {**{f'p{p}': _quantile(ordered, p / 100, digits) for p in (50, 95, 99)}, 'n': len(ordered)}
 
 
 class RunTelemetry:
@@ -51,6 +65,7 @@ class RunTelemetry:
             self.failed += 1
         output_tokens = sample["completion_tokens"]
         self.progress(sample["seq"], output_tokens, False)
+        self.request_output.pop(sample["seq"], None)
         if output_tokens is None:
             self.usage_missing += 1
         else:

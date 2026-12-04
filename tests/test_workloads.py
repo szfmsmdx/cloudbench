@@ -51,6 +51,9 @@ class AdapterTests(unittest.TestCase):
 
     def test_default_preparation_keeps_full_source_without_tokenizing_or_indexing(self):
         class Counter:
+            def close(self):
+                pass
+
             fingerprint, label = "fixture", "fixture tokens"
             def __init__(self, *args):
                 pass
@@ -62,12 +65,12 @@ class AdapterTests(unittest.TestCase):
             source = root / "source.jsonl"
             source.write_text("".join(json.dumps({"_id": str(i), "question": f"q{i}", "answer": f"gold{i}",
                 "context": [["article", [f"evidence{i}"]]], "extra_original_field": i}) + "\n" for i in range(137)), encoding="utf-8")
-            with patch("pybench.prepare.Counter", side_effect=AssertionError('Must not tokenize entire source')):
+            with patch("pybench.workloads.raw.Counter", side_effect=AssertionError('Must not tokenize entire source')):
                 info = prepare(root, "hotpotqa", source=source)
             self.assertEqual((info["raw_count"], info["item_count"]), (137, 137))
             self.assertTrue(info["complete"])
             self.assertFalse((root / 'datasets/prepared/hotpotqa.sqlite3').exists())
-            with patch('pybench.prepare.Counter', Counter):
+            with patch('pybench.workloads.raw.Counter', Counter):
                 units = select_for_run(root, 'public:hotpotqa', 4096, 128, 0, None, 42)
             self.assertEqual(len(units), 137)
             item = next(item for item in units if item['index'] == 136)

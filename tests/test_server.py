@@ -207,7 +207,10 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         await self.post("/api/targets", {"name": "bad", "model": "x", "base_url": "https://host/v1?key=secret"}, 400)
         await self.post("/api/prices", {"provider": "mock", "model": "x", "input_price": -1, "output_price": 1}, 400)
         await self.post("/api/runs", {"target_id": "missing"}, 404)
-        for path in ("/api/runs/missing", "/api/runs/missing/timeline.csv", "/api/missing", "/server.py"):
+        missing_price = await self.post("/api/runs", {"target_id": self.target["id"], "price_id": "missing"}, 400)
+        self.assertEqual(missing_price["error"], "价格版本不存在")
+        for path in ("/api/runs/missing", "/api/runs/missing/timeline.csv", "/api/runs/missing/progress",
+                     "/api/quality/missing", "/api/quality/missing/export", "/api/missing", "/server.py"):
             response = await self.client.get(path)
             self.assertEqual(response.status, 404, path)
         response = await self.client.get("/charts.js")

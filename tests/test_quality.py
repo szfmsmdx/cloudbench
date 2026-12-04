@@ -15,8 +15,19 @@ class ScoringTests(unittest.TestCase):
     def test_only_final_commitment_and_truncation(self):
         self.assertIsNone(gpqa.extract_answer('I considered (A), but maybe B.'))
         self.assertEqual(gpqa.extract_answer('ANSWER: A\nActually reconsidering.\nANSWER: C'), 'C')
+        self.assertIsNone(gpqa.extract_answer('ANSWER: A\nOn second thought, I choose B.'))
+        self.assertIsNone(gpqa.extract_answer('ANSWER: A\n  ---  '))
+        self.assertEqual(gpqa.extract_answer('Reasoning\r\n  **ANSWER: C**  \n\n   '), 'C')
         self.assertFalse(gpqa.score('ANSWER: C', 'C', 'length')['correct'])
         self.assertTrue(gpqa.score('Some reasoning\nANSWER: C', 'C', 'stop')['correct'])
+
+    def test_historical_scores_are_not_regraded(self):
+        response = 'ANSWER: A\nOn second thought, I choose B.'
+        self.assertEqual(gpqa.METHOD, 'cloudbench-gpqa-diamond-v2')
+        self.assertEqual(gpqa.score(response, 'A', 'stop')['status'], 'unparsed')
+        historical = {'method': 'cloudbench-gpqa-diamond-v1', 'count': 1,
+                      'samples': [{'response': response, 'expected': 'A', 'status': 'scored', 'correct': True}]}
+        self.assertEqual(gpqa.summary(historical)['accuracy'], 100)
 
     def test_seed_and_correct_answer_mapping(self):
         data = {'rows': [{'Question': str(i), 'Correct Answer': 'yes',
@@ -27,6 +38,18 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(len({q['source_index'] for q in first}), 10)
         for question in first:
             self.assertEqual(question['options'][question['expected']], 'yes')
+
+    def test_usage_totals_require_coverage_and_preserve_explicit_zero(self):
+        sample = {'status': 'scored', 'correct': True, 'completion_tokens': 0, 'prompt_tokens': 12}
+        run = {'count': 2, 'samples': [sample]}
+        self.assertEqual(gpqa.summary(run)['completion_tokens'], 0)
+        run['samples'].append({'status': 'scored', 'correct': False, 'prompt_tokens': 0})
+        result = gpqa.summary(run)
+        self.assertIsNone(result['completion_tokens'])
+        self.assertEqual((result['reported_completion_tokens'], result['usage_coverage']), (0, 1))
+        self.assertEqual(result['prompt_tokens'], 12)
+        run['samples'].clear()
+        self.assertIsNone(gpqa.summary(run)['completion_tokens'])
 
 
 class QualityApiTests(unittest.IsolatedAsyncioTestCase):

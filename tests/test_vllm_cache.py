@@ -121,7 +121,7 @@ class CacheIntegrationTests(unittest.IsolatedAsyncioTestCase):
                                                        (0,True,0,'engine_gpu_cpu',25),
                                                        (0,False,None,'usage',25)]:
             with self.subTest(cpu=cpu):
-                with patch.object(cb,'datasets',return_value=[dataset]), patch('server.select_for_run',return_value=[item]):
+                with patch('pybench.web.app.dataset_entry',return_value=dataset), patch('pybench.web.admission.select_for_run',return_value=[item]):
                     resp = await server.post('/api/runs',json={'target_id':target['id'],'dataset_id':dataset['id'],
                                                               'mode':'sync','max_tokens':2,'request_count':1})
                 run = await resp.json()
@@ -133,6 +133,9 @@ class CacheIntegrationTests(unittest.IsolatedAsyncioTestCase):
                         break
                     await asyncio.sleep(.02)
                 self.assertEqual(details['run']['status'],'completed',details)
+                receipt = details['run']['cache_baseline']
+                self.assertEqual(receipt['status'], 'ready' if with_host else 'partial')
+                self.assertEqual((receipt['observed_ranks'], receipt['complete_ranks']), (2, 2 if with_host else 1))
                 s = details['summary']
                 self.assertEqual(s['cache_hit_rate'],rate)
                 self.assertEqual(s['cache_source'],source)
@@ -145,3 +148,20 @@ class CacheIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 exported = next(csv.DictReader(io.StringIO(data_out.decode('utf-8-sig'))))
                 self.assertEqual(exported['engine_cache_cpu_hit_tokens'],'' if cpu is None else str(cpu))
                 self.assertEqual(exported['cache_source'],source)
+
+        sent_before = requests
+        # A strict run cannot send even the first workload request on a partial baseline.
+        with patch('pybench.web.app.dataset_entry',return_value=dataset), patch('pybench.web.admission.select_for_run',return_value=[item]):
+            resp = await server.post('/api/runs',json={'target_id':target['id'],'dataset_id':dataset['id'],
+                                      'mode':'sync','max_tokens':2,'request_count':1,'require_full_baseline':True})
+        self.assertEqual(resp.status, 202)
+        ident = (await resp.json())['id']
+        active = cb.active.get(ident)
+        if active:
+            await active.task
+        rejected = await (await server.get('/api/runs/'+ident)).json()
+        self.assertEqual(rejected['run']['status'], 'error')
+        self.assertEqual(rejected['run']['cache_baseline']['status'], 'partial')
+        self.assertTrue(rejected['run']['cache_baseline']['required'])
+        self.assertEqual(requests, sent_before)
+        self.assertEqual(rejected['samples'], [])

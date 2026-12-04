@@ -7,7 +7,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from pybench.results import export_csv, summarize
-from pybench.runner import measure_request
+from pybench.measurement import measure_request
 
 
 class ITLTests(unittest.IsolatedAsyncioTestCase):

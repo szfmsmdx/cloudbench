@@ -10,8 +10,8 @@ from urllib.parse import urlsplit
 import aiohttp
 
 from pybench.protocols import protocol_for
-from pybench.results import utc_now
-from pybench.runner import measure_request
+from pybench.telemetry import utc_now
+from pybench.measurement import measure_request
 
 
 def candidates(url, protocol=None):
