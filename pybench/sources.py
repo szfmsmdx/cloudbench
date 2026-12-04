@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import bz2
 import hashlib
+from http.client import IncompleteRead
 import json
 import os
 import time
 import urllib.request
+from urllib.error import URLError
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import Any, Iterator
 
 HF_SCOPES = {
     "open-swe": ("nvidia/Open-SWE-Traces", "v1.2", "minisweagent"),
@@ -73,7 +76,7 @@ def download_file(directory, spec, endpoint):
                     raise ValueError(f"文件长度不完整：{partial.name}，{partial.stat().st_size}/{expected}")
                 partial.replace(dest)
                 break
-            except Exception:
+            except (URLError, ConnectionError, TimeoutError, IncompleteRead, ValueError):
                 if attempt == 3:
                     raise
                 time.sleep(2)
@@ -101,6 +104,14 @@ def download_source(root, key, manifest, endpoint=None, progress=None):
     return manifest
 
 
+def replay_columns(key, names):
+    """Skip large auxiliary patches when reading SWE trajectories for replay."""
+    if key not in {"open-swe", "swe-smith"}:
+        return names
+    fields = {"messages", "tools", "trajectory_id", "traj_id", "instance_id", "resolved", "model"}
+    return [name for name in names if name in fields]
+
+
 def source_rows(root, key, manifest):
     directory = root / "datasets" / "raw" / key
     for spec in manifest["files"]:
@@ -108,12 +119,7 @@ def source_rows(root, key, manifest):
         if manifest["format"] == "parquet":
             import pyarrow.parquet as pq
             file = pq.ParquetFile(path, pre_buffer=False)
-            columns = file.schema_arrow.names
-            if key in {"open-swe", "swe-smith"}:
-                # Original Parquet files remain intact. Some auxiliary patches
-                # are hundreds of MB; reading them serves no benchmark purpose.
-                wanted = {"messages", "tools", "trajectory_id", "traj_id", "instance_id", "resolved", "model"}
-                columns = [name for name in columns if name in wanted]
+            columns = replay_columns(key, file.schema_arrow.names)
             row_index = 0
             for batch in file.iter_batches(batch_size=1, columns=columns, use_threads=False):
                 for row in batch.to_pylist():
@@ -121,11 +127,23 @@ def source_rows(root, key, manifest):
                         "fields_in_source": [name for name in file.schema_arrow.names if name not in columns]}
                     yield row
                     row_index += 1
-        elif manifest["format"] == "jsonl.bz2":
-            with bz2.open(path, "rt", encoding="utf-8") as stream:
-                for line in stream:
-                    if line.strip():
-                        yield json.loads(line)
         else:
-            from pybench.prepare import local_rows
             yield from local_rows(path)
+
+
+def local_rows(path: Path) -> Iterator[dict[str, Any]]:
+    opener = bz2.open if path.suffix == ".bz2" else open
+    with opener(path, "rt", encoding="utf-8") as stream:
+        if ".jsonl" in path.name:
+            for line in stream:
+                if line.strip():
+                    yield json.loads(line)
+        else:
+            raw = json.load(stream)
+            if isinstance(raw, list):
+                yield from raw
+            elif isinstance(raw, dict):
+                for task, rows in raw.items():
+                    if isinstance(rows, list):
+                        for row in rows:
+                            yield {**row, "task": task}

@@ -1,0 +1,97 @@
+.config-heading, .measure-type, .connect-footer {
+  display: flex;
+  align-items: center;
+}
+.connection-editor, .config-body { padding: var(--section-pad); }
+.connection-editor h2 { font-size: 20px; }
+.connection-editor .panel-heading { margin-bottom: 20px; }
+.connect-footer {
+  gap: 16px;
+  padding-top: 16px;
+  border-top: var(--rule);
+}
+.connect-footer .primary { flex: none; }
+.connect-footer .field-note { font-size: 13px; }
+.saved-endpoints {
+  padding: 16px var(--section-pad);
+  border-top: 1px solid var(--sheet-edge);
+  background: var(--section-tint);
+  border-radius: 0 0 3px 3px;
+}
+.saved-endpoints .panel-heading { margin-bottom: 4px; }
+.saved-endpoints h3, .config-heading h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.saved-endpoints .empty { padding: 0; }
+.saved-endpoints .target-item { border-color: var(--sheet-edge); }
+.saved-endpoints .target-item:first-child { border-top: 0; }
+.saved-endpoints .target-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.saved-endpoints [data-action="select-target"] { color: var(--link-text); text-decoration: underline; }
+#view-targets .form .field-row { align-items: start; }
+.hardware-disclosure .optional {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.address-fields { grid-template-columns: 1.35fr 1fr; }
+#target-model-fields:not([hidden]) { display: grid; gap: 12px; }
+#target-connection-status:not(:empty) {
+  padding: 8px 12px;
+  color: var(--color-ink);
+  background: var(--color-hover-grey);
+}
+#view-targets .run-panel { margin: 40px 0 0; scroll-margin-top: 20px; }
+#view-targets .run-heading { display: flex; align-items: center; }
+.measure-type {
+  gap: 6px;
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.measure-type .icon { width: 15px; height: 15px; }
+.config-heading {
+  gap: 10px;
+  padding: 12px var(--section-pad);
+  border-bottom: 1px solid var(--sheet-edge);
+  border-radius: 3px 3px 0 0;
+  background: var(--section-tint);
+}
+.step-index {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  border-radius: 3px;
+  color: #fff;
+  background: var(--color-ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.config-body { display: grid; gap: 16px; }
+.config-body .dataset-info { background: var(--color-paper); font-size: 13px; }
+.config-body .dataset-summary { align-items: center; }
+.config-body .dataset-summary > p { flex: 1 1 220px; margin: 0; }
+.config-body .dataset-info-trigger { color: var(--link-text); }
+.config-body .dataset-popover { right: -12px; width: min(392px, calc(100% + 24px)); }
+.config-body .mode-choice { border-color: var(--field-edge); padding: 12px; }
+.config-body .mode-choice.selected {
+  color: #18465b;
+  border-color: var(--link-text);
+  background: var(--selection);
+}
+.config-body .mode-choice input { accent-color: var(--link-text); }
+.config-body .traffic-note { padding: 0; color: var(--muted); font-size: 13px; background: none; }
+.config-body .output-options { border-block: var(--rule); padding-block: 8px; }
+.hardware-disclosure summary {
+  width: auto;
+  margin: 0;
+  padding: 12px var(--section-pad);
+}
+.hardware-disclosure .hardware-row { padding: 4px var(--section-pad) var(--section-pad); }
+#run-panel + .result-panel { margin-top: var(--section-gap); }
+@media (max-width: 700px) {
+  .connect-footer { flex-direction: column; align-items: flex-start; gap: 12px; }
+}

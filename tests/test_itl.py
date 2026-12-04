@@ -7,7 +7,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from pybench.results import export_csv, summarize
-from pybench.runner import measure_request
+from pybench.measurement import measure_request
 
 
 class ITLTests(unittest.IsolatedAsyncioTestCase):
@@ -37,14 +37,17 @@ class ITLTests(unittest.IsolatedAsyncioTestCase):
             async with aiohttp.ClientSession() as session:
                 config = {'target': {'base_url': str(server.make_url('/v1')), 'model': 'mock'},
                           'run': {'max_tokens': 8}}
+                updates = []
                 result = await measure_request(session, config, {'index': 0, 'messages': [{'role':'user','content':'hello'}]},
-                                               1, asyncio.get_running_loop().time(), 0)
+                                               1, asyncio.get_running_loop().time(), 0,
+                                               lambda tokens, output: updates.append((tokens, output)))
             self.assertEqual(result['status'], 'ok')
             self.assertEqual(result['itl_count'], 2)
             gaps = json.loads(result['itl_gaps_json'])
             self.assertEqual(gaps[0], 0)
             self.assertGreaterEqual(gaps[1], 35)
-            self.assertEqual(result['completion_tokens'], 3)
+            self.assertIn((3, False), updates)  # The usage frame is progress, not an output event.
+            self.assertIsNone(result['completion_tokens'])  # A final content frame arrived after that count.
         finally:
             await server.close()
 

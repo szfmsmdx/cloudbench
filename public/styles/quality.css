@@ -1,0 +1,96 @@
+/* GPQA: keep configuration, selectable runs, and the current answer sheet distinct. */
+#view-quality > .sheet + .sheet { margin-top: 32px; }
+#view-quality .sheet-heading h2 { margin: 0; overflow-wrap: anywhere; }
+.quality-dataset-tag, .quality-count { color: var(--muted); font-size: 13px; }
+.quality-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, .7fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 12px 16px;
+}
+#quality-form { gap: 20px; }
+.quality-thinking .field-note, .quality-advanced .field-note { margin-top: 8px; }
+.quality-advanced { border-top: var(--rule); padding-top: 8px; }
+.quality-advanced[open] .quality-fields { margin-top: 8px; }
+.quality-launch {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  border-top: var(--rule);
+  padding-top: 16px;
+}
+.quality-launch .primary { flex: none; }
+#quality-ready, #quality-estimate, #quality-progress { margin: 0; }
+#quality-ready { font-size: 14px; }
+#quality-estimate { margin-top: 2px; }
+.quality-run-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 16px;
+  width: 100%;
+  padding: 12px var(--section-pad);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+.quality-run-row + .quality-run-row { border-top: var(--rule); }
+.quality-run-row:last-child { border-radius: 0 0 3px 3px; }
+.quality-run-row:hover { background: var(--color-hover-grey); }
+.quality-run-row[aria-pressed="true"] { background: var(--selection); }
+.quality-run-row:focus-visible { outline-offset: -2px; }
+.quality-run-title, .quality-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.quality-run-model, .quality-run-main time, .quality-run-score small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.quality-run-main, .quality-run-score, #quality-title { min-width: 0; overflow-wrap: anywhere; }
+.quality-run-score { text-align: right; font-variant-numeric: tabular-nums; }
+.quality-run-score strong { font-weight: 600; font-size: 20px; }
+.quality-row-arrow, .quality-slash { color: var(--muted); }
+.quality-empty { padding: 16px var(--section-pad); color: var(--muted); }
+.quality-actions .secondary { white-space: nowrap; }
+#quality-cancel { color: var(--error-text); }
+#quality-progress { color: var(--muted); }
+#quality-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 20px; margin: 16px 0 0; }
+.quality-method { border-top: var(--rule); }
+.quality-method > summary { margin-top: 8px; }
+#quality-note { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.quality-items { border-top: 1px solid var(--sheet-edge); }
+.quality-items h3 { font-size: 16px; margin: 0; padding: 16px var(--section-pad) 12px; }
+.quality-items th { background: var(--section-tint); }
+.quality-items th, .quality-items td { padding: 8px 12px; }
+.quality-items :is(th, td):first-child { padding-left: var(--section-pad); }
+.quality-items td:last-child { text-align: right; padding-right: var(--section-pad); }
+.quality-items th:last-child { text-align: right; padding-right: var(--section-pad); }
+.quality-items .table-wrap { padding: 0; }
+.quality-item summary { padding: 2px 4px; margin: -2px 0 -2px -4px; color: var(--link-text); }
+.quality-item:has(details[open]) > td { background: var(--section-tint); }
+.quality-expanded { display: none; }
+.quality-item:has(details[open]) + .quality-expanded { display: table-row; }
+.quality-expanded > td:last-child { text-align: left; white-space: normal; }
+.quality-answer-block { padding: 8px 0; }
+.quality-answer-block h4 { font-size: 13px; margin: 0 0 4px; }
+.quality-answer-block pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.quality-missed { color: var(--error-text); }
+@media (max-width: 700px) {
+  .quality-fields, #quality-form .field-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .quality-wide { grid-column: 1/-1; }
+  .quality-launch { flex-direction: column; align-items: flex-start; }
+  .quality-run-row { grid-template-columns: minmax(0,1fr) auto; }
+  .quality-run-score { grid-column: 1; text-align: left; }
+  .quality-run-score strong { font-size: 16px; }
+  .quality-row-arrow { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (max-width: 420px) {
+  .quality-items th, .quality-items td { padding: 8px 4px; }
+  .quality-items :is(th,td):first-child { padding-left: 8px; }
+  .quality-items :is(th,td):last-child { padding-right: 8px; }
+}

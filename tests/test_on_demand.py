@@ -15,6 +15,9 @@ from tests.test_workloads import trajectory
 
 
 class FixtureCounter:
+    def close(self):
+        pass
+
     calls = 0
     fingerprint, label = 'fixture', 'fixture tokens'
 
@@ -50,10 +53,10 @@ class OnDemandTests(unittest.TestCase):
                     FixtureCounter().count_item(item)
                     writer.append(row, item)
                 writer.finish({'complete': True})
-                with patch('pybench.prepare.Counter', side_effect=AssertionError('No full-source tokenizing')):
+                with patch('pybench.workloads.raw.Counter', side_effect=AssertionError('No full-source tokenizing')):
                     prepare(new, key, source=raw_file)
                 FixtureCounter.calls = 0
-                with patch('pybench.prepare.Counter', FixtureCounter):
+                with patch('pybench.workloads.raw.Counter', FixtureCounter):
                     selected = select_for_run(new, 'public:' + key, 4096, 128, 0, 101, 42)
                 expected = select_for_run(old, 'public:' + key, 4096, 128, 0, 101, 42)
                 self.assertEqual(FixtureCounter.calls, 101)
@@ -64,7 +67,7 @@ class OnDemandTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(raw_file.read_bytes()).hexdigest(), original_hash)
                 self.assertEqual(hashlib.sha256((new / 'datasets/raw' / key / raw_file.name).read_bytes()).hexdigest(), original_hash)
                 self.assertFalse((new / 'datasets/prepared' / f'{key}.sqlite3').exists())
-                with patch('pybench.prepare.Counter', FixtureCounter):
+                with patch('pybench.workloads.raw.Counter', FixtureCounter):
                     with self.assertRaisesRegex(ValueError, '不能通过重复'):
                         select_for_run(new, 'public:' + key, 4096, 128, 0, 138, 42)
 
@@ -74,7 +77,7 @@ class OnDemandTests(unittest.TestCase):
             file = root / 'original.jsonl'
             file.write_text(json.dumps(trajectory()) + '\n', encoding='utf-8')
             prepare(root, 'open-swe', source=file)
-            with patch('pybench.prepare.Counter', FixtureCounter):
+            with patch('pybench.workloads.raw.Counter', FixtureCounter):
                 selected = select_for_run(root, 'public:open-swe', 2048, 128, 400, 1, 42)
                 self.assertEqual(len(selected[0]['turns']), 2)
                 first, second = list(iter_workload_turns(selected[0]))
@@ -83,7 +86,7 @@ class OnDemandTests(unittest.TestCase):
                 def count_item(self, item):
                     for turn in item['turns']:
                         turn['input_tokens'] = 2000
-            with patch('pybench.prepare.Counter', OversizeCounter):
+            with patch('pybench.workloads.raw.Counter', OversizeCounter):
                 with self.assertRaisesRegex(ValueError, '不能通过重复'):
                     select_for_run(root, 'public:open-swe', 2048, 128, 0, 1, 42)
 
@@ -97,7 +100,7 @@ class OnDemandTests(unittest.TestCase):
             pq.write_table(pa.Table.from_pylist(rows), file, row_group_size=17)
             prepare(root, 'open-swe', source=file)
             FixtureCounter.calls = 0
-            with patch('pybench.prepare.Counter', FixtureCounter):
+            with patch('pybench.workloads.raw.Counter', FixtureCounter):
                 selected = select_for_run(root, 'public:open-swe', 4096, 128, 0, 7, 42)
             self.assertEqual(FixtureCounter.calls, 7)
             for unit in selected:
@@ -157,12 +160,12 @@ class OnDemandWorkerTests(unittest.IsolatedAsyncioTestCase):
 
         def delayed(*args):
             time.sleep(.4)
-            with patch('pybench.prepare.Counter', FixtureCounter):
+            with patch('pybench.workloads.raw.Counter', FixtureCounter):
                 selected = original_select(*args)
             preparation_done.append(time.time())
             return selected
 
-        with patch('server.select_for_run', delayed):
+        with patch('pybench.web.admission.select_for_run', delayed):
             response = await self.client.post('/api/runs', json={'target_id': self.target['id'],
                 'dataset_id': 'public:swe-smith', 'mode': 'sync', 'request_count': 1,
                 'max_tokens': 128, 'request_timeout': 30})

@@ -7,7 +7,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from pybench.protocols import endpoint_url, protocol_for, request_body
-from pybench.runner import measure_request, usage_from
+from pybench.measurement import measure_request, usage_from
 
 
 class ProtocolTests(unittest.TestCase):

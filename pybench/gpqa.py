@@ -14,7 +14,7 @@ from pathlib import Path
 
 REVISION = '56686c06f5e19865c153de0fdb11be3890014df7'
 SOURCE = f'https://raw.githubusercontent.com/idavidrein/gpqa/{REVISION}/dataset.zip'
-METHOD = 'cloudbench-gpqa-diamond-v1'
+METHOD = 'cloudbench-gpqa-diamond-v2'
 INSTRUCTION = ('Solve the following multiple-choice question. You may reason before answering. '
                'End your response with exactly one final line: ANSWER: X, where X is A, B, C, or D.\n\n')
 
@@ -59,9 +59,12 @@ def questions(data: dict, count: int, seed: int) -> list[dict]:
 def extract_answer(text: str) -> str | None:
     # Score only a committed final answer, never an arbitrary letter in reasoning.
     # Models often wrap the final line in Markdown emphasis, e.g. **ANSWER: C**.
-    cleaned = re.sub(r'[*_`]+', '', text)
-    matches = re.findall(r'^\s*ANSWER\s*:\s*\(?([A-D])\)?[.。]?\s*$', cleaned, re.I | re.M)
-    return matches[-1].upper() if matches else None
+    lines = text.rstrip().splitlines()
+    if not lines:
+        return None
+    final_line = re.sub(r'[*_`]+', '', lines[-1]).strip()
+    match = re.fullmatch(r'ANSWER\s*:\s*\(?([A-D])\)?[.。]?', final_line, re.I)
+    return match.group(1).upper() if match else None
 
 
 def score(text: str, expected: str, finish_reason: str | None) -> dict:
@@ -71,28 +74,38 @@ def score(text: str, expected: str, finish_reason: str | None) -> dict:
     return {'status': 'scored' if answer else 'unparsed', 'answer': answer, 'correct': answer == expected}
 
 
+def _wilson_interval(correct: int, n: int) -> list[float] | None:
+    if not n:
+        return None
+    z = 1.96
+    p = correct / n
+    denominator = 1 + z**2 / n
+    center = (p + z**2 / (2*n)) / denominator
+    margin = z * (p*(1-p)/n + z**2/(4*n**2))**.5 / denominator
+    return [round(100 * (center - margin), 2), round(100 * (center + margin), 2)]
+
+
+def _reported(samples, field):
+    return [s[field] for s in samples if s.get(field) is not None]
+
+
 def summary(run: dict) -> dict:
     samples = run['samples']
     correct = sum(s.get('correct', False) for s in samples)
     n = len(samples)
-    z = 1.96
-    if n:
-        p = correct / n
-        center = (p + z*z/(2*n)) / (1 + z*z/n)
-        margin = z*((p*(1-p)/n + z*z/(4*n*n))**.5)/(1 + z*z/n)
-        ci = [round(100*(center-margin), 2), round(100*(center+margin), 2)]
-    else:
-        ci = None
-    costs = [s.get('estimated_cost') for s in samples]
+    prompts = _reported(samples, 'prompt_tokens')
+    completions = _reported(samples, 'completion_tokens')
+    costs = _reported(samples, 'estimated_cost')
     return {'completed': n, 'total': run['count'], 'correct': correct,
-            'accuracy': round(100*correct/n, 2) if n else None, 'confidence_interval': ci,
+            'accuracy': round(100*correct/n, 2) if n else None, 'confidence_interval': _wilson_interval(correct, n),
             'errors': sum(s['status'] == 'error' for s in samples),
             'unparsed': sum(s['status'] == 'unparsed' for s in samples),
             'truncated': sum(s['status'] == 'truncated' for s in samples),
-            'prompt_tokens': sum(s.get('prompt_tokens') or 0 for s in samples),
-            'completion_tokens': sum(s.get('completion_tokens') or 0 for s in samples),
-            'usage_coverage': sum(s.get('completion_tokens') is not None for s in samples),
-            'estimated_cost': sum(costs) if costs and all(c is not None for c in costs) else None,
+            'prompt_tokens': sum(prompts) if n and len(prompts) == n else None,
+            'completion_tokens': sum(completions) if n and len(completions) == n else None,
+            'reported_prompt_tokens': sum(prompts), 'reported_completion_tokens': sum(completions),
+            'usage_coverage': len(completions),
+            'estimated_cost': sum(costs) if n and len(costs) == n else None,
             'currency': (run.get('price') or {}).get('currency')}
 
 

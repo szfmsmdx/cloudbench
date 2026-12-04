@@ -51,6 +51,8 @@ class CredentialStore:
         ciphertext = self.cipher.encrypt(nonce, value.encode('utf-8'), self.aad(ident))
         self.db.execute('INSERT OR REPLACE INTO endpoint_credentials VALUES (?,?,?,?)',
                         (ident, 1, nonce, ciphertext))
+        self.loaded[ident] = value
 
     def delete(self, ident):
         self.db.execute('DELETE FROM endpoint_credentials WHERE target_id=?', (ident,))
+        self.loaded.pop(ident, None)

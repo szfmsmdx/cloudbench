@@ -8,15 +8,32 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from pybench import gpqa
+from pybench.quality import answer_fields
 from server import create_app, utc_now
 
 
 class ScoringTests(unittest.TestCase):
+    def test_anthropic_content_must_be_a_list_of_objects(self):
+        for content in ('bad', [None]):
+            with self.subTest(content=content), self.assertRaises(ValueError):
+                answer_fields({'content': content}, anthropic=True)
+
     def test_only_final_commitment_and_truncation(self):
         self.assertIsNone(gpqa.extract_answer('I considered (A), but maybe B.'))
         self.assertEqual(gpqa.extract_answer('ANSWER: A\nActually reconsidering.\nANSWER: C'), 'C')
+        self.assertIsNone(gpqa.extract_answer('ANSWER: A\nOn second thought, I choose B.'))
+        self.assertIsNone(gpqa.extract_answer('ANSWER: A\n  ---  '))
+        self.assertEqual(gpqa.extract_answer('Reasoning\r\n  **ANSWER: C**  \n\n   '), 'C')
         self.assertFalse(gpqa.score('ANSWER: C', 'C', 'length')['correct'])
         self.assertTrue(gpqa.score('Some reasoning\nANSWER: C', 'C', 'stop')['correct'])
+
+    def test_historical_scores_are_not_regraded(self):
+        response = 'ANSWER: A\nOn second thought, I choose B.'
+        self.assertEqual(gpqa.METHOD, 'cloudbench-gpqa-diamond-v2')
+        self.assertEqual(gpqa.score(response, 'A', 'stop')['status'], 'unparsed')
+        historical = {'method': 'cloudbench-gpqa-diamond-v1', 'count': 1,
+                      'samples': [{'response': response, 'expected': 'A', 'status': 'scored', 'correct': True}]}
+        self.assertEqual(gpqa.summary(historical)['accuracy'], 100)
 
     def test_seed_and_correct_answer_mapping(self):
         data = {'rows': [{'Question': str(i), 'Correct Answer': 'yes',
@@ -27,6 +44,18 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(len({q['source_index'] for q in first}), 10)
         for question in first:
             self.assertEqual(question['options'][question['expected']], 'yes')
+
+    def test_usage_totals_require_coverage_and_preserve_explicit_zero(self):
+        sample = {'status': 'scored', 'correct': True, 'completion_tokens': 0, 'prompt_tokens': 12}
+        run = {'count': 2, 'samples': [sample]}
+        self.assertEqual(gpqa.summary(run)['completion_tokens'], 0)
+        run['samples'].append({'status': 'scored', 'correct': False, 'prompt_tokens': 0})
+        result = gpqa.summary(run)
+        self.assertIsNone(result['completion_tokens'])
+        self.assertEqual((result['reported_completion_tokens'], result['usage_coverage']), (0, 1))
+        self.assertEqual(result['prompt_tokens'], 12)
+        run['samples'].clear()
+        self.assertIsNone(gpqa.summary(run)['completion_tokens'])
 
 
 class QualityApiTests(unittest.IsolatedAsyncioTestCase):
@@ -72,6 +101,10 @@ class QualityApiTests(unittest.IsolatedAsyncioTestCase):
         seq = len(self.calls)
         if seq == 3:
             return web.json_response({'error': {'message': 'private-test-key rejected'}}, status=429)
+        if seq == 4:
+            return web.json_response([])
+        if seq == 5:
+            return web.json_response({'choices': [{'message': {'content': ['wrong shape']}}]})
         prompt = payload['messages'][0]['content']
         answer = next(line[0] for line in prompt.splitlines() if line.endswith('. gold-value'))
         text = f'ANSWER: {answer}' if seq == 1 else 'No final answer'
@@ -118,11 +151,13 @@ class QualityApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 201)
         ident = (await response.json())['id']
         result = await self.wait_run(ident)
+        self.assertEqual((result['status'], result['summary']['completed']), ('completed', 198))
         self.assertEqual(result['reasoning_effort'], 100)
         self.assertTrue(all(call['reasoning_effort'] == 100 for call in self.calls))
         self.assertEqual(result['summary']['correct'], 1)
-        self.assertEqual(result['summary']['unparsed'], 196)
-        self.assertEqual(result['summary']['errors'], 1)
+        self.assertEqual(result['summary']['unparsed'], 194)
+        self.assertEqual(result['summary']['errors'], 3)
+        self.assertTrue(all(result['samples'][i]['status'] == 'error' for i in (2, 3, 4)))
         self.assertEqual(result['summary']['accuracy'], .51)
         self.assertNotIn('private-test-key', json.dumps(result))
         exported = await (await self.client.get(f'/api/quality/{ident}/export')).json()
