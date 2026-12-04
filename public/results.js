@@ -226,8 +226,8 @@ function renderMetrics(run, s, samples, gpuMetrics, live, tree) {
   const cells = [];
   if (!live) {
     const currency = JSON.parse(run.price_snapshot || '{}')?.currency || '';
-    const latencies = [['ttft', '客户端首段延迟', 'TTFT · ms'], ['tpot', '客户端输出间隔', '首段至末段 · ms/tok'],
-      ['stream_tail', '协议收尾', '末段至请求结束 · ms'], ['itl', '流式片段间隔', 'ITL · ms'], ['e2e', '端到端', 'E2E · ms']];
+    const latencies = [['ttft', 'TTFT', '首输出 · ms'], ['tpot', '客户端输出间隔', '首段至末段 · ms/tok'],
+      ['stream_tail', '协议收尾', '末段至请求结束 · ms'], ['itl', 'ITL', '流式片段间隔 · ms'], ['e2e', 'E2E', '端到端 · ms']];
     details.push(`<div class="table-wrap"><table class="latency-table"><caption>延迟分布</caption>
       <thead><tr><th scope="col">指标</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">样本数</th></tr></thead>
       <tbody>${latencies.map(([key, name, unit]) => {
