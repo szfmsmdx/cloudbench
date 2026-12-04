@@ -563,7 +563,7 @@
                     </label>
                   </div>
                   <details>
-                    <summary>停止条件与缓存基线</summary>
+                    <summary>停止条件与引擎指标</summary>
                     <div class="advanced-fields">
                       <div class="field-row">
                         <label>
@@ -592,6 +592,10 @@
                       <p class="field-note">
                         到点后不再新发请求，已经发出的请求继续接收。运行中也可以手动停止新发。
                       </p>
+                      <label class="check-label">
+                        <input type="checkbox" name="collect_engine_tpot" />
+                        <span>采集引擎 TPOT<small>仅在模型端点由本次测试独占时开启，读取其 /metrics。</small></span>
+                      </label>
                       <label class="check-label">
                         <input type="checkbox" name="require_full_baseline" />
                         <span>
@@ -684,8 +688,9 @@
                   <tr>
                     <th scope="col">序号</th>
                     <th scope="col">状态</th>
-                    <th scope="col">TTFT <small>ms</small></th>
-                    <th scope="col">TPOT <small>ms/tok</small></th>
+                    <th scope="col">客户端首段 <small>TTFT · ms</small></th>
+                    <th scope="col">客户端输出间隔 <small>ms/tok</small></th>
+                    <th scope="col">收尾 <small>ms</small></th>
                     <th scope="col">E2E <small>ms</small></th>
                     <th scope="col">输入 <small>tok</small></th>
                     <th scope="col">输出 <small>tok</small></th>

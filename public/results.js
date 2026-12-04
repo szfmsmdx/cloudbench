@@ -188,7 +188,7 @@ export function renderRun(data, live = false) {
                     row.error.slice(0, 45)
                   )}</small>`
                 : ''
-            }</td><td>${fmt(row.ttft_ms)}</td><td>${fmt(row.tpot_ms)}</td><td>${fmt(
+            }</td><td>${fmt(row.ttft_ms)}</td><td>${fmt(row.tpot_ms)}</td><td>${fmt(row.stream_tail_ms)}</td><td>${fmt(
               row.e2e_ms
             )}</td><td>${fmt(row.prompt_tokens, 0)}</td><td>${fmt(
               row.completion_tokens,
@@ -196,7 +196,7 @@ export function renderRun(data, live = false) {
             )}</td><td>${fmt(row.cached_tokens, 0)}</td><td>${fmt(row.estimated_cost, 6)}</td></tr>`
         )
         .join('')
-    : `<tr><td colspan="9"><div class="empty">${
+    : `<tr><td colspan="10"><div class="empty">${
         running ? '等待首个请求完成。' : '没有完成的请求。'
       }</div></td></tr>`;
 }
@@ -219,19 +219,22 @@ function renderMetrics(run, s, samples, gpuMetrics, live, tree) {
       `${fmt(s.success, 0)} 成功 / ${fmt(s.failed, 0)} 失败`
     )
   ];
+  if (!live) metrics.push(metric('引擎 TPOT', s.engine_tpot_mean_ms == null ? '未采集' : fmt(s.engine_tpot_mean_ms, 2),
+    s.engine_tpot_mean_ms == null ? '' : 'ms/tok', s.engine_tpot_n ? `${fmt(s.engine_tpot_n, 0)} 条请求的均值` : '需要专用引擎的请求计数'));
   $('#result-metrics').innerHTML = metrics.join('');
   const details = [];
   const cells = [];
   if (!live) {
     const currency = JSON.parse(run.price_snapshot || '{}')?.currency || '';
-    const latencies = [['TTFT', '首输出'], ['TPOT', '每输出 token'], ['ITL', '流式片段间隔'], ['E2E', '端到端']];
+    const latencies = [['ttft', '客户端首段延迟', 'TTFT · ms'], ['tpot', '客户端输出间隔', '首段至末段 · ms/tok'],
+      ['stream_tail', '协议收尾', '末段至请求结束 · ms'], ['itl', '流式片段间隔', 'ITL · ms'], ['e2e', '端到端', 'E2E · ms']];
     details.push(`<div class="table-wrap"><table class="latency-table"><caption>延迟分布</caption>
       <thead><tr><th scope="col">指标</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">样本数</th></tr></thead>
-      <tbody>${latencies.map(([key, name]) => {
-        const m = s[key.toLowerCase()];
-        return `<tr><th scope="row">${key}<small>${name} · ${key === 'TPOT' ? 'ms/tok' : 'ms'}</small></th>
+      <tbody>${latencies.map(([key, name, unit]) => {
+        const m = s[key];
+        return `<tr><th scope="row">${name}<small>${unit}</small></th>
           ${[50,95,99].map(p => `<td>${fmt(m?.['p' + p], 2)}</td>`).join('')}
-          <td>${fmt(m?.n,0)} ${key === 'ITL' ? '个间隔' : '条'}</td></tr>`;
+          <td>${fmt(m?.n,0)} ${key === 'itl' ? '个间隔' : '条'}</td></tr>`;
       }).join('')}</tbody></table></div>`);
     for (const [key, label] of [
       ['prompt_tokens', '平均输入'],

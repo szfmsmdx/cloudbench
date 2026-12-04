@@ -151,7 +151,7 @@ REPLAY_FIELDS = ("target_id dataset_id mode price_id request_rate arrival_patter
                  "max_input_tokens min_input_tokens request_count seed request_timeout turn_delay_ms "
                  "truncate_ratio force_close gpu_count gpu_hour_price gpu_currency agentx_qps_scope "
                  "agentx_request_limit session_count max_active_sessions max_inflight_requests "
-                 "duration_s drain_timeout_s require_full_baseline").split()
+                 "duration_s drain_timeout_s require_full_baseline collect_engine_tpot").split()
 
 
 def requested_full_baseline(body):
@@ -165,6 +165,8 @@ async def prepare_run(body, root: Path, target, price, dataset):
     """Freeze the workload and record both the requested and the wire-level settings."""
     agentx = dataset["kind"] == "public:agentx"
     require_baseline = requested_full_baseline(body)
+    if not isinstance(body.get("collect_engine_tpot", False), bool):
+        raise ApiError("collect_engine_tpot 必须是布尔值")
     run = {**traffic_settings(body, agentx), **generation_settings(body, agentx), **hardware_costs(body)}
     requested = {key: body[key] for key in REPLAY_FIELDS if key in body}
     requested.update(max_tokens=run["max_tokens"], ignore_eos=bool(run["ignore_eos"]),

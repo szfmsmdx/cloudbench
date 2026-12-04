@@ -57,6 +57,8 @@ def summarize(run: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, A
     return {
         **totals.for_window(duration),
         "ttft": metric("ttft_ms"), "tpot": metric("tpot_ms"), "itl": itl, "e2e": metric("e2e_ms"),
+        "stream_tail": metric("stream_tail_ms"),
+        "engine_tpot_mean_ms": run.get("engine_tpot_mean_ms"), "engine_tpot_n": run.get("engine_tpot_n"),
         "actual_arrival_qps": rounded(arrival_qps, 2),
         "queue_delay_p50_ms": percentile([s["queue_delay_ms"] for s in samples if s["queue_delay_ms"] is not None], .5, 2),
         "cache_hit_rate": rounded(cache_hits / cache_input * 100, 1) if cache_input else None,
@@ -88,13 +90,13 @@ price_snapshot require_full_baseline cache_baseline session_count max_active_ses
 max_inflight_requests agentx_request_limit planned_requests duration_s drain_timeout_s
 admission_stopped_at stop_reason drain_timed_out abandoned_requests measurement_duration_s
 drain_duration_s inflight_at_stop output_token_coverage output_length_checked
-output_length_matched
+output_length_matched engine_tpot_mean_ms engine_tpot_n stream_tail_p50_ms stream_tail_p95_ms stream_tail_p99_ms
 """.split()
 SAMPLE_COLUMNS = """
 schema_version run_id seq dataset_item_index source_item_id session_id turn_index finish_reason
 scheduled_offset_ms sent_offset_ms queue_delay_ms status http_status started_at ttft_ms tpot_ms
 itl_count itl_p50_ms itl_p95_ms itl_p99_ms e2e_ms prompt_tokens completion_tokens cached_tokens
-uncached_tokens cache_write_tokens usage_source estimated_cost error requested_output_tokens
+uncached_tokens cache_write_tokens usage_source estimated_cost error requested_output_tokens stream_tail_ms
 """.split()
 TIMELINE_COLUMNS = """
 run_id seq recorded_at elapsed_ms window_ms rate_window_ms sent_qps completed_qps success_qps
@@ -122,16 +124,16 @@ def csv_bytes(rows: list[dict[str, Any]], columns: list[str]) -> bytes:
 
 def export_csv(run: dict[str, Any], samples: list[dict[str, Any]], kind: str) -> bytes:
     if kind == "samples":
-        return csv_bytes([{"schema_version": 3, **sample} for sample in samples], SAMPLE_COLUMNS)
+        return csv_bytes([{"schema_version": 4, **sample} for sample in samples], SAMPLE_COLUMNS)
     summary = summarize(run, samples)
     price = json.loads(run["price_snapshot"]) if run["price_snapshot"] else {}
-    row = {**run, **summary, "schema_version": 3, "run_id": run["id"],
+    row = {**run, **summary, "schema_version": 4, "run_id": run["id"],
            "request_rate_qps": run["request_rate"], "success_rate_pct": summary["success_rate"],
            "cache_hit_rate_pct": summary["cache_hit_rate"], "currency": price.get("currency"),
            "price_source": price.get("source_url"), "price_checked_at": price.get("checked_at")}
     row['itl_gap_count'] = summary['itl']['n']
     row['itl_request_count'] = summary['itl']['requests']
-    for metric in ("ttft", "tpot", "itl", "e2e"):
+    for metric in ("ttft", "tpot", "itl", "e2e", "stream_tail"):
         for p in ("p50", "p95", "p99"):
             row[f"{metric}_{p}_ms"] = summary[metric][p]
     return csv_bytes([row], RUN_COLUMNS)

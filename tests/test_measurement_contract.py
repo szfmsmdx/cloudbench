@@ -165,7 +165,7 @@ class SummaryContractTests(unittest.TestCase):
                    session_count=3, planned_requests=12, max_active_sessions=2, max_inflight_requests=8,
                    measurement_duration_s=9, drain_duration_s=1, stop_reason='user_stop')
         row, = csv.DictReader(io.StringIO(export_csv(run, [self.sample(100)], 'summary').decode('utf-8-sig')))
-        self.assertEqual(row['schema_version'], '3')
+        self.assertEqual(row['schema_version'], '4')
         self.assertEqual(json.loads(row['requested_config']), settings)
         self.assertEqual(json.loads(row['effective_config']), snapshot)
         self.assertEqual(json.loads(row['chat_template_kwargs']), {'enable_thinking': False})

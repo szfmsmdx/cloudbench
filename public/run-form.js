@@ -12,6 +12,7 @@ function runPayload(form, dataset) {
   if (!form.elements.include_usage.disabled) data.include_usage = form.elements.include_usage.checked;
   data.ignore_eos = form.elements.ignore_eos.checked;
   data.require_full_baseline = form.elements.require_full_baseline.checked;
+  data.collect_engine_tpot = form.elements.collect_engine_tpot.checked;
   const tree = dataset?.kind === 'public:agentx';
   if (tree) {
     data.session_count = Number(data.request_count);

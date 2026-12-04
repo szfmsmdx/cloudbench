@@ -8,6 +8,7 @@ import shutil
 import ssl
 import subprocess
 import tempfile
+from time import monotonic
 from contextlib import suppress
 
 IDENTITY = "lium-bench"
@@ -75,6 +76,7 @@ async def listener(role, tls_dir, port, upstream, pod_loopback=False):
 
     async def handle(reader, writer):
         other = None
+        started = monotonic()
         try:
             kwargs = (dict(ssl=context, server_hostname=IDENTITY, ssl_handshake_timeout=8)
                       if role == "cloud" else {})
@@ -88,7 +90,7 @@ async def listener(role, tls_dir, port, upstream, pod_loopback=False):
                     pump.cancel()
                 await asyncio.gather(*pumps, return_exceptions=True)
         except (OSError, asyncio.TimeoutError) as e:
-            print(f"{role}: upstream connection failed: {e}", flush=True)
+            print(f"{role}: upstream connect failed after {monotonic() - started:.3f}s: {type(e).__name__} {e}", flush=True)
         finally:
             writers = (writer, other) if other else (writer,)
             await asyncio.gather(*(close(w) for w in writers))

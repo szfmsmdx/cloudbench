@@ -89,9 +89,13 @@ class CacheIntegrationTests(unittest.IsolatedAsyncioTestCase):
         async def metrics(request):
             if not expose_metrics:
                 return web.Response(text='')
+            latency = {'request_time_per_output_token_seconds_sum': .025 * requests,
+                       'request_time_per_output_token_seconds_count': requests,
+                       'prompt_tokens_total': 100 * requests, 'generation_tokens_total': 2 * requests}
             return web.Response(text=snapshot(
                 [(40+25*requests,100+100*requests,12+host_delta*requests,50+75*requests),(65,150,19,80)],
-                missing_host=None if with_host else 1))
+                missing_host=None if with_host else 1) + '\n' + '\n'.join(
+                f'vllm:{k}{{model_name="{MODEL}"}} {v}' for k,v in latency.items()))
 
         async def response(request):
             nonlocal requests
@@ -147,6 +151,8 @@ class CacheIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(s['cache_hit_rate'],rate)
                 self.assertEqual(s['cache_source'],source)
                 self.assertEqual(s['engine_cache_query_tokens'],100)
+                self.assertAlmostEqual(s['engine_tpot_mean_ms'],25)
+                self.assertEqual(s['engine_tpot_n'],1)
                 self.assertEqual(s['engine_cache_gpu_hit_tokens'],25)
                 self.assertEqual(s['engine_cache_cpu_hit_tokens'],cpu)
                 self.assertEqual(s['engine_cache_external_query_tokens'],75)
