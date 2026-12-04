@@ -131,8 +131,9 @@ export function renderRun(data, live = false) {
   const tree = ['public:agentx', 'public:agentx-ds1017'].includes(run.dataset_id);
   $('#result-panel').hidden = false;
   $('#report-mode').textContent = running ? '性能测试 / 实时结果' : '性能测试 / 历史结果';
-  $('#result-title').textContent = `${run.target_name} · ${run.model}`;
+  $('#result-title').textContent = run.target_name;
   $('#result-subtitle').textContent = [
+    run.model,
     dateTime(run.started_at),
     run.dataset_name || '历史负载',
     run.mode === 'sync' ? '串行' : '异步',

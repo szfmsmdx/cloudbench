@@ -14,7 +14,7 @@ const refreshQuality = mountQuality(getCatalog);
 const navigation = mountNavigation((name, id) => {
   if (name === 'quality') refreshQuality().catch(showError);
   if (name === 'report') {
-    $('#view-report').focus({ preventScroll: true });
+    $('.report-back').focus({ preventScroll: true });
     $('#result-panel').hidden = true;
     $('#report-state').hidden = false;
     $('#report-state').textContent = '正在读取测试结果…';
