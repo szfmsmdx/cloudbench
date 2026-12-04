@@ -1,0 +1,59 @@
+/* One document title and one section surface throughout the workspace. */
+.page-intro { margin-bottom: 24px; }
+.page-title, .page-emblem {
+  display: flex;
+  align-items: center;
+}
+.page-title { gap: 12px; }
+.page-title h1 { margin: 0; }
+.page-intro p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: var(--text-body-lg);
+}
+.page-emblem {
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius);
+  background: var(--color-ink);
+  color: white;
+}
+.page-emblem .icon { width: 24px; height: 24px; }
+.sheet {
+  min-width: 0;
+  border: 1px solid var(--sheet-edge);
+  border-radius: var(--radius);
+  background: var(--surface-white-page);
+}
+.sheet-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 12px var(--section-pad);
+  border-radius: 3px 3px 0 0;
+  border-bottom: 1px solid var(--sheet-edge);
+  background: var(--section-tint);
+}
+.sheet-heading :is(h2, h3) {
+  font-size: var(--text-body-lg);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.sheet-body { padding: var(--section-pad); }
+.sheet-heading .title-count, .saved-endpoints .title-count {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--color-ink);
+  background: #dedbd1;
+  vertical-align: 1px;
+}
+button.primary:disabled {
+  opacity: 1;
+  color: #615e55;
+  background: #e6e3db;
+}

@@ -1,0 +1,340 @@
+.form {
+  display: grid;
+  gap: 16px;
+}
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  min-width: 0;
+}
+.form label .hint,
+.form label .optional,
+.form label small {
+  font-weight: 400;
+}
+.form label .optional {
+  margin-left: 4px;
+}
+.form .hint {
+  line-height: 1.45;
+}
+.form input:not([type='checkbox']):not([type='radio']),
+.form select {
+  height: 40px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  background: var(--surface-white-page);
+  border: 1px solid var(--field-edge);
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 400;
+}
+.form input::placeholder {
+  color: rgba(55, 53, 47, 0.65);
+}
+.form input:focus-visible,
+.form select:focus-visible {
+  outline: 2px solid var(--link-text);
+  outline-offset: 2px;
+}
+.form :is(input, select):disabled {
+  background: var(--color-hover-grey);
+}
+.form [readonly] {
+  color: var(--muted);
+}
+.field-row,
+.advanced-fields,
+.mode-switch {
+  display: grid;
+  gap: 12px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.price-fields {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.advanced-fields {
+  padding: 12px 0;
+}
+.advanced-fields .field-note,
+.advanced-fields .field-row,
+.advanced-fields .check-label {
+  grid-column: 1/-1;
+}
+.form > .primary {
+  justify-self: start;
+}
+.field-note:empty,
+.result-note:empty {
+  display: none;
+}
+details > summary {
+  cursor: pointer;
+  padding: 6px 8px;
+  margin-left: -8px;
+  width: fit-content;
+  border-radius: 4px;
+  font-weight: 500;
+}
+details > summary:hover {
+  background: var(--color-hover-grey);
+}
+.form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: var(--rule);
+  padding-top: 16px;
+}
+.form-footer > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.form-footer button {
+  flex: none;
+}
+.title-count,
+.pill {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.title-count {
+  margin-left: 6px;
+}
+.form .mode-choice,
+.form .check-label {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  cursor: pointer;
+}
+.mode-choice {
+  border: var(--rule);
+  border-radius: 4px;
+}
+.mode-choice.selected,
+.mode-choice:hover,
+.check-label:hover {
+  background: var(--color-hover-grey);
+}
+.check-label {
+  border-radius: 4px;
+}
+.mode-choice input,
+.check-label input {
+  margin: 4px 0 0;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  accent-color: var(--color-ink);
+}
+.mode-choice strong,
+.mode-choice small,
+.check-label small {
+  display: block;
+}
+.output-options,
+.mode-switch {
+  align-items: stretch;
+}
+.traffic-note,
+.dataset-info,
+.result-note {
+  padding: 12px 16px;
+  border-radius: 4px;
+  background: var(--color-hover-grey);
+  line-height: 1.65;
+}
+.dataset-info p {
+  margin-top: 6px;
+}
+.dataset-info p:empty {
+  display: none;
+}
+.dataset-summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dataset-popover-title > span,
+.dataset-popover small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.dataset-info-trigger {
+  color: var(--link-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dataset-popover {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 5;
+  width: min(392px, 100%);
+  padding: 16px;
+  background: white;
+  border: var(--rule);
+  border-radius: 4px;
+  box-shadow: var(--popover);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.dataset-hover.opens-up .dataset-popover {
+  top: auto;
+  bottom: 100%;
+}
+.dataset-hover:hover .dataset-popover,
+.dataset-hover:focus-within .dataset-popover {
+  visibility: visible;
+  opacity: 1;
+}
+.dataset-popover-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dataset-histogram {
+  margin: 12px 0;
+}
+.dataset-histogram-row {
+  display: grid;
+  grid-template-columns: 70px 1fr 100px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.dataset-histogram-track {
+  height: 6px;
+  background: var(--color-hover-grey);
+}
+.dataset-histogram-track i {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+.dataset-histogram-value {
+  text-align: right;
+}
+.target-item {
+  padding: 12px 0;
+  border-block-end: var(--rule);
+}
+.target-item:first-child {
+  border-block-start: var(--rule);
+}
+.target-item small,
+.target-item code,
+td small {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.target-item code {
+  font-size: 13px;
+}
+.target-actions,
+.result-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.target-actions {
+  margin-top: 6px;
+}
+.status {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 5px;
+  background: var(--color-hover-grey);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.status.error,
+.status.truncated,
+.status.unparsed {
+  color: var(--error-text);
+}
+.status.running::before,
+.timeline-dot {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-link-blue);
+}
+.table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 4px;
+  overscroll-behavior-x: contain;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+td,
+th {
+  border-bottom: var(--rule);
+  padding: 8px;
+  white-space: nowrap;
+  vertical-align: top;
+}
+th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  border-top: var(--rule);
+}
+td .empty {
+  padding: 8px 0;
+  white-space: normal;
+}
+td:first-child,
+th:first-child {
+  padding-left: 4px;
+}
+td pre {
+  max-width: min(540px, 75vw) !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  background: white;
+}
+#target-more,
+#history-more {
+  margin-top: 8px;
+}
+.run-heading,
+.result-heading {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.result-heading h3,
+.target-item strong {
+  overflow-wrap: anywhere;
+}

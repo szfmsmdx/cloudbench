@@ -1,117 +1,813 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#111923">
-  <title>CloudBench · 模型性能与成本基准测试</title>
-  <meta name="description" content="在本地测试模型 API 的延迟、吞吐、缓存和 token 成本。">
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/charts.js?v=20261104" defer></script>
-  <script src="/app.js?v=20261124-cache" defer></script>
-  <script src="/quality.js?v=20261104" defer></script>
-</head>
-<body>
-  <div class="shell">
-    <aside class="sidebar">
-      <a class="brand" href="#overview" aria-label="CloudBench 首页"><span class="brand-mark"><span></span><span></span><span></span><span></span></span><span>cloud<span class="brand-light">bench</span><small>MODEL INTELLIGENCE</small></span></a>
-      <div class="nav-label">WORKSPACE</div>
-      <nav class="nav" aria-label="主导航">
-        <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span> 概览 <span class="nav-count" id="nav-run-count">0</span></button>
-        <button class="nav-item" data-view="targets"><span class="nav-icon">⌘</span> 模型端点</button>
-        <button class="nav-item" data-view="quality"><span class="nav-icon">✓</span> 正确性跑分</button>
-        <button class="nav-item" data-view="prices"><span class="nav-icon">◈</span> 价格目录</button>
-        <button class="nav-item" data-view="history"><span class="nav-icon">▤</span> 测试记录</button>
-      </nav>
-      <div class="sidebar-bottom">
-        <div class="local-badge"><span class="pulse"></span><div><strong>本地运行</strong><small>数据存储在当前设备</small></div></div>
-        <a class="doc-link" href="/api/state" target="_blank" rel="noopener">API 状态 <span>↗</span></a>
-      </div>
-    </aside>
-    <main class="main">
-      <header class="topbar"><div class="breadcrumb">工作台 <span>/</span> <strong id="view-name">概览</strong></div><div class="top-actions"><span class="version">BETA 0.2</span><span class="avatar">CB</span></div></header>
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f7f6f3" />
+    <title>CloudBench · 模型性能与成本基准测试</title>
+    <meta name="description" content="在本地测试模型 API 的延迟、吞吐、缓存和 token 成本。" />
+    <link rel="stylesheet" href="/styles.css?v=paper-3" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+      <symbol id="i-book" viewBox="0 0 22 22">
+        <path d="M3 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v15H6a3 3 0 0 1-3-3Z" />
+        <path d="M3 17a3 3 0 0 1 3-3h13M8 6v5" />
+      </symbol>
+      <symbol id="i-home" viewBox="0 0 22 22">
+        <rect x="3" y="3" width="16" height="16" rx="2" />
+        <path d="M8 3v16M11 8h5m-5 4h3" />
+      </symbol>
+      <symbol id="i-plug" viewBox="0 0 22 22">
+        <path d="m8 7 7 7m-6-6 4-4m0 8 4-4m-2 6-2 2a4 4 0 0 1-6-6l2-2m-3 8-3 3" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 22 22">
+        <rect x="3" y="3" width="16" height="16" rx="2" />
+        <path d="m7 11 3 3 5-6" />
+      </symbol>
+      <symbol id="i-tag" viewBox="0 0 22 22">
+        <path d="M3 4h8l8 8-7 7-9-9Z" />
+        <circle cx="7.5" cy="7.5" r="1" />
+      </symbol>
+      <symbol id="i-history" viewBox="0 0 22 22">
+        <path d="M3 10a8 8 0 1 1 2 7M3 5v5h5m3-4v5l3 2" />
+      </symbol>
+      <symbol id="i-page" viewBox="0 0 22 22">
+        <path d="M5 2h8l5 5v13H5z" />
+        <path d="M13 2v6h5M8 12h7m-7 4h5" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 22 22"><path d="M11 4v14m-7-7h14" /></symbol>
+      <symbol id="i-arrow" viewBox="0 0 22 22"><path d="M4 11h13m-5-5 5 5-5 5" /></symbol>
+      <symbol id="i-grid" viewBox="0 0 22 22">
+        <rect x="3" y="3" width="16" height="16" rx="2" />
+        <path d="M3 9h16m-10 0v10" />
+      </symbol>
+      <symbol id="i-stack" viewBox="0 0 22 22">
+        <path d="M11 3 2 8l9 5 9-5Z" />
+        <path d="m3 12 8 4 8-4m-16 4 8 4 8-4" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 22 22">
+        <circle cx="11" cy="11" r="8" />
+        <path d="M11 6v5l4 2" />
+      </symbol>
+    </svg>
+    <a class="skip" href="#main-content">跳至正文</a>
+    <div class="shell">
+      <aside class="sidebar">
+        <a class="brand" href="#overview" data-view="overview">
+          <span class="brand-mark">
+            <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>
+          </span>
+          CloudBench
+        </a>
+        <div class="nav-label">工作空间</div>
+        <nav class="nav" aria-label="主导航">
+          <button class="nav-item active" data-view="overview">
+            <svg class="icon" aria-hidden="true"><use href="#i-home" /></svg>
+            <span><span class="nav-context">工作台</span>概览</span>
+            <span class="nav-count" id="nav-run-count">0</span>
+          </button>
+          <button class="nav-item" data-view="targets">
+            <svg class="icon" aria-hidden="true"><use href="#i-plug" /></svg>
+            <span><span class="nav-context">模型</span>端点</span>
+          </button>
+          <button class="nav-item" data-view="quality">
+            <svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>
+            <span><span class="nav-context">正确性</span>跑分</span>
+          </button>
+          <button class="nav-item" data-view="prices">
+            <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>
+            <span>价格<span class="nav-context">目录</span></span>
+          </button>
+          <button class="nav-item" data-view="history">
+            <svg class="icon" aria-hidden="true"><use href="#i-history" /></svg>
+            <span><span class="nav-context">测试</span>记录</span>
+          </button>
+        </nav>
+        <div class="sidebar-bottom">
+          <a class="doc-link" href="/api/state" target="_blank" rel="noopener">
+            <svg class="icon" aria-hidden="true"><use href="#i-stack" /></svg>
+            API 状态
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </aside>
+      <main class="main" id="main-content" tabindex="-1">
+        <header class="topbar">
+          <div class="breadcrumb">
+            <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>
+            <span>工作空间</span>
+            <span aria-hidden="true">/</span>
+            <strong id="view-name">工作台概览</strong>
+          </div>
+        </header>
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-      <section class="view active" id="view-overview">
-        <div class="hero"><div><div class="eyebrow"><span class="eyebrow-line"></span> MODEL BENCHMARK WORKSPACE</div><h1>看清模型表现，<br><em>算明每一分成本。</em></h1><p>从首字延迟到吞吐与缓存使用，以同一套测试口径衡量你的模型端点。</p><button class="primary hero-cta" id="hero-start">开始一次测试 <span>↗</span></button></div><div class="hero-art" aria-hidden="true"><div class="orb orb-one"></div><div class="orb orb-two"></div><div class="art-card"><div class="art-top"><span>LIVE SIGNAL</span><i></i></div><div class="wave"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="art-bottom"><strong>42.8</strong><small>ms · TTFT</small></div></div></div></div>
-        <div class="section-heading"><div><span class="overline">YOUR WORKSPACE</span><h2>工作台概况</h2></div><span class="muted">实时读取本地数据</span></div>
-        <div class="stat-grid"><div class="stat-card"><div class="stat-icon mint">⌘</div><span>已连接端点</span><strong id="stat-targets">0</strong><small>本地与云端模型</small></div><div class="stat-card"><div class="stat-icon violet">▤</div><span>测试运行</span><strong id="stat-runs">0</strong><small>完整历史记录</small></div><div class="stat-card"><div class="stat-icon amber">◈</div><span>价格版本</span><strong id="stat-prices">0</strong><small>每百万 token 报价</small></div></div>
-        <div class="overview-grid"><div class="panel quickstart"><div class="panel-heading"><span class="overline">GET STARTED</span><h3>从这里开始</h3><p>三步完成一次可复现的基准测试。</p></div><div class="steps"><div class="step"><span>01</span><div><strong>添加模型端点</strong><small>粘贴服务地址，自动连接并获取模型</small></div><button data-view="targets" aria-label="前往模型端点">↗</button></div><div class="step"><span>02</span><div><strong>录入价格</strong><small>保存官方报价或你的自定义费率</small></div><button data-view="prices" aria-label="前往价格目录">↗</button></div><div class="step"><span>03</span><div><strong>运行并导出</strong><small>查看逐请求样本和汇总 CSV</small></div><button data-view="targets" aria-label="开始测试">↗</button></div></div></div><div class="panel recent-panel"><div class="panel-heading"><span class="overline">RECENT ACTIVITY</span><h3>最近测试</h3></div><div id="overview-recent" class="recent-list"></div></div></div>
-      </section>
-
-      <section class="view" id="view-quality">
-        <div class="page-heading"><div><span class="overline">QUALITY EVALUATION</span><h1>正确性跑分</h1><p>用 GPQA-Diamond 检查科学知识与推理能力，程序自动核对答案，无需裁判 API。</p></div></div>
-        <div class="panel form-panel"><div class="panel-heading"><h3>GPQA-Diamond · 198 道四选一</h3><p>固定运行全量 198 题，每题独立请求一次，按固定种子打乱题目与选项顺序。</p></div>
-          <form id="quality-form" class="form">
-            <div class="field-row three"><label>模型端点<select name="target_id" id="quality-target" required><option value="">请选择端点</option></select></label>
-            <label>测试集<input value="GPQA-Diamond · 全量 198 题" readonly></label>
-            <label>输出上限 / 每题 tokens<input name="max_tokens" type="number" value="32768" min="128" max="65536" required></label></div>
-            <div class="field-row three">
-              <label>并发数<input name="concurrency" type="number" value="16" min="1" max="64" required></label>
-              <label>思考模式<select name="thinking_mode"><option value="thinking">开启（thinking）</option><option value="chat">关闭（chat）</option></select></label>
-              <label>推理强度<select name="reasoning_effort"><option value="50">low（50）</option><option value="62">medium（62）</option><option value="75" selected>high（75）</option><option value="100">max（100）</option></select></label>
+        <section class="view active" id="view-overview">
+          <header class="page-intro workspace-intro">
+            <div class="page-title">
+              <span class="page-emblem" aria-hidden="true"><svg class="icon"><use href="#i-home" /></svg></span>
+              <h1>工作台概览</h1>
             </div>
-            <p class="field-note">输出预算包含服务端计入上限的推理 token；预算不足会截断答案并计为未答对。思考关闭时使用 enable_thinking=false；开启时按所选强度透传 reasoning_effort。结果不宣称复现官方榜单。</p>
-            <details><summary>费用与高级设置</summary><div class="advanced-fields">
-            <label>价格版本<select name="price_id" id="quality-price"><option value="">不估算费用（仍记录 token 用量）</option></select></label>
-            <label>随机种子<input name="seed" type="number" value="42" min="0" max="4294967295" required></label>
-            <label>单题超时 / 秒<input name="timeout" type="number" value="900" min="10" max="3600" required></label></div></details>
-            <p id="quality-estimate" class="field-note"></p><p id="quality-ready" class="field-note"></p>
-            <div class="form-footer"><span>按设定并发作答，不自动重试。停止后不再发送下一题，已提交的请求仍可能计费。</span><button class="primary" type="submit">开始跑分 →</button></div>
-          </form>
-        </div>
-        <div id="quality-result" class="panel result-panel" hidden>
-          <div class="panel-heading result-heading"><div><h3 id="quality-title"></h3><p id="quality-progress"></p></div><div class="result-actions"><button id="quality-cancel" class="ghost">停止评测</button><a id="quality-export" class="secondary">导出完整结果 JSON ↓</a></div></div>
-          <div id="quality-metrics" class="metric-grid"></div><p id="quality-note" class="result-note"></p>
-          <div class="table-wrap"><table><thead><tr><th>题号</th><th>结果</th><th>模型答案</th><th>标准答案</th><th>输出 tokens</th><th>详情</th></tr></thead><tbody id="quality-samples"></tbody></table></div>
-        </div>
-        <div class="panel quality-history-panel"><div class="panel-heading"><h3>跑分记录</h3><p>对比思考模式、正确率和完成进度，点击记录查看详细结果。</p></div><div id="quality-history" class="quality-history-grid"></div></div>
-      </section>
-
-      <section class="view" id="view-targets">
-        <div class="page-heading"><div><span class="overline">ENDPOINTS & RUNS</span><h1>模型端点</h1><p>连接本地端口或云端 API，然后发送真实的流式请求。</p></div><span class="heading-symbol">⌘</span></div>
-        <div class="two-col"><div class="panel form-panel"><div class="panel-heading"><span class="overline">01 / CONNECTION</span><h3>添加端点</h3><p>粘贴地址即可连接，自动识别接口并获取可用模型。</p></div><form id="target-form" class="form">
-          <label>服务地址<input name="base_url" required type="url" placeholder="http://192.168.1.100:8000"></label>
-          <label>API Key <span class="optional">可选</span><input name="api_key" type="password" autocomplete="off" placeholder="服务不需要密钥时留空"></label>
-          <div id="target-model-fields" hidden><label>选择模型<select id="target-model-select"><option value="">请选择模型</option></select></label><label>或填写模型名称<input name="model" placeholder="服务未列出模型时手动填写"></label></div>
-          <details id="target-advanced"><summary>高级设置</summary><div class="advanced-fields"><label>显示名称 <span class="optional">可选</span><input name="name" maxlength="100" placeholder="默认使用模型名称"></label><label>自定义接口格式<select name="protocol"><option value="">自动识别</option><option value="openai">OpenAI Chat Completions</option><option value="anthropic">Anthropic Messages</option></select></label><p class="field-note">仅在自动连接失败时使用。手动指定格式后，服务地址须填写完整接口 URL，并原样请求。</p></div></details>
-          <p class="field-note">连接时会发送少量短请求，不计入压测结果。API Key 加密保存，测速与跑分共用，服务重启后自动恢复。</p>
-          <p id="target-connection-status" class="field-note" role="status" aria-live="polite"></p>
-          <button class="primary" type="submit">连接并识别 <span>↗</span></button>
-        </form></div><div class="panel targets-panel"><div class="panel-heading"><span class="overline">SAVED CONNECTIONS</span><h3>已保存端点 <span class="title-count" id="target-count">0</span></h3></div><div id="target-list" class="target-list"></div><button type="button" class="ghost" id="target-more" aria-expanded="false" hidden>更多</button></div></div>
-        <div class="panel run-panel" id="run-panel">
-          <div class="panel-heading run-heading"><div><span class="overline">02 / BENCHMARK</span><h3>创建测试</h3><p>选择工作负载，再设置请求到达方式与并发上限。</p></div><span class="pill"><span class="pill-dot"></span> 流式测量</span></div>
-          <form id="run-form" class="form run-form">
-            <div class="field-row three"><label>目标端点<select name="target_id" id="run-target" required><option value="">请选择端点</option></select></label><label>价格版本 <span class="optional">可选</span><select name="price_id" id="run-price"><option value="">不计算 token 费用</option></select></label><label>输出上限 / tokens<input name="max_tokens" type="number" min="1" max="8192" value="128" required></label></div>
-            <div class="form-divider"><span>01</span><strong>工作负载</strong><small>DATASET</small></div>
-            <label>选择数据集<select name="dataset_id" id="run-dataset" required><option value="">请选择数据集</option></select></label>
-            <div class="dataset-info" id="dataset-info">选择数据集后显示长度分布。</div>
-            <label id="local-options" hidden>模型上下文上限 / K <span class="hint">1K = 1024 tokens；1024K = 1M</span><input name="context_limit_k" type="number" min="2" max="4096" step="1" value="128"></label>
-            <label>测试条数 / Agent会话数 <span class="hint">必填；只运行填写的数量。Agent 一个会话会发起多轮请求</span><input name="request_count" required type="number" min="1" step="1" placeholder="填写本次测试数量"></label>
-            <label id="agentx-request-limit" hidden>AgentX 模型请求上限 <span class="hint">留空则回放所选会话的全部请求</span><input name="agentx_request_limit" type="number" min="1" step="1" placeholder="例如 100"></label>
-            <label id="agentx-qps-scope" hidden>AgentX QPS 单位<select name="agentx_qps_scope"><option value="session">会话树启动数/秒</option><option value="request">模型请求数/秒</option></select></label>
-            <div class="field-row three"><label>最短输入 / 参考tokens<input name="min_input_tokens" type="number" min="0" value="0"></label><label>单请求超时 / 秒<input name="request_timeout" type="number" min="1" max="7200" value="900"></label><label>Agent轮间等待 / ms<input name="turn_delay_ms" type="number" min="0" max="60000" value="0"></label></div>
-            <div class="form-divider"><span>02</span><strong>发压方式</strong><small>TRAFFIC</small></div>
-            <div class="mode-switch" role="radiogroup" aria-label="发压方式"><label class="mode-choice"><input type="radio" name="mode" value="sync" checked><span><strong>同步串行</strong><small>每个请求完成后再发送下一个</small></span></label><label class="mode-choice"><input type="radio" name="mode" value="async"><span><strong>异步按 QPS</strong><small>指定到达速率与最大在途请求数</small></span></label></div>
-            <div class="field-row async-fields" id="async-fields" hidden><label>目标 QPS <span class="hint">0 = 尽快全部发起</span><input name="request_rate" type="number" min="0" max="1000" step="any" value="5"></label><label>最大并发数 <span class="hint">留空不限制并发</span><input name="concurrency" type="number" min="1" max="1000000000" value="16" placeholder="默认 16；留空不限制"></label></div>
-            <div class="traffic-note" id="traffic-note">同步模式会以并发 1 串行发送，不设置目标 QPS。</div>
-            <div class="field-row output-options">
-              <label class="check-label usage-check"><input type="checkbox" name="include_usage" checked><span>请求流式 usage<small>若接口不支持 stream_options，请关闭</small></span></label>
-              <label class="check-label usage-check"><input type="checkbox" name="ignore_eos" checked><span>定长输出（忽略 EOS）<small>按 max_tokens 生成；关闭后允许自然结束</small></span></label>
+            <p>测试模型端点的性能、正确性与调用成本。</p>
+            <button type="button" class="primary" id="hero-start">
+              <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
+              创建测试
+            </button>
+          </header>
+          <dl class="workspace-totals" aria-label="工作区统计">
+            <div>
+              <dt>已保存端点</dt>
+              <dd id="stat-targets">—</dd>
             </div>
-            <div class="form-divider"><span>03</span><strong>硬件成本</strong><small>OPTIONAL</small></div>
-            <div class="field-row three hardware-row"><label>GPU 数量 <span class="optional">可选</span><input name="gpu_count" type="number" min="1" max="128" placeholder="例如：8"></label><label>每卡每小时成本<input name="gpu_hour_price" type="number" min="0" step="any" placeholder="例如：12.5"></label><label>币种<input name="gpu_currency" maxlength="8" value="CNY"></label></div>
-            <div class="form-footer"><span>真实请求可能产生费用；先用少量请求确认端点和数据集。</span><button class="primary" id="run-button" type="submit">运行测试 <span>→</span></button></div>
-          </form>
-        </div>
-        <div class="panel result-panel" id="result-panel" hidden><div class="panel-heading result-heading"><div><span class="overline">03 / RESULTS</span><h3 id="result-title">测试结果</h3><p id="result-subtitle"></p></div><div class="result-actions"><button class="ghost" id="cancel-run" hidden>停止测试</button><a class="secondary" id="export-summary" href="#">汇总 CSV ↓</a><a class="secondary" id="export-samples" href="#">逐请求 CSV ↓</a></div></div><div class="progress-wrap"><div class="progress-meta"><span id="run-status">运行中</span><span id="run-progress">0 / 0</span></div><div class="progress-bar"><span id="run-progress-bar"></span></div></div><div id="result-metrics" class="metric-grid"></div><div class="result-note" id="result-note"></div><div class="table-wrap"><table><thead><tr><th>#</th><th>状态</th><th>TTFT</th><th>TPOT</th><th>E2E</th><th>输入</th><th>输出</th><th>缓存</th><th>费用</th></tr></thead><tbody id="sample-rows"></tbody></table></div></div>
-      </section>
+            <div>
+              <dt>近期测试</dt>
+              <dd id="stat-runs">—</dd>
+            </div>
+            <div>
+              <dt>价格版本</dt>
+              <dd id="stat-prices">—</dd>
+            </div>
+          </dl>
+          <section class="sheet overview-sheet" aria-labelledby="recent-heading">
+            <div class="sheet-heading">
+              <h2 id="recent-heading">最近测试</h2>
+              <button type="button" class="ghost archive-link" data-view="history">
+                查看记录
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+              </button>
+            </div>
+            <div id="overview-recent"><p class="records-empty">正在读取测试记录…</p></div>
+          </section>
+          <section class="sheet overview-sheet" aria-labelledby="shortcuts-heading">
+            <div class="sheet-heading"><h2 id="shortcuts-heading">工作区入口</h2></div>
+            <div id="shortcuts" class="shortcuts">
+              <div class="shortcut" data-shortcut="targets">
+                <button
+                  type="button"
+                  draggable="true"
+                  class="drag-handle"
+                  aria-label="调整模型端点的位置，用上下方向键移动"
+                  title="拖动排序，或按上下方向键"
+                >
+                  ⠿
+                </button>
+                <button type="button" data-view="targets" class="shortcut-link">
+                  <svg class="icon" aria-hidden="true"><use href="#i-plug" /></svg>
+                  <span>
+                    <strong>模型端点</strong>
+                    <small>连接服务，配置性能测试</small>
+                  </span>
+                  <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+                </button>
+              </div>
+              <div class="shortcut" data-shortcut="quality">
+                <button
+                  type="button"
+                  draggable="true"
+                  class="drag-handle"
+                  aria-label="调整正确性跑分的位置，用上下方向键移动"
+                  title="拖动排序，或按上下方向键"
+                >
+                  ⠿
+                </button>
+                <button type="button" data-view="quality" class="shortcut-link">
+                  <svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>
+                  <span>
+                    <strong>正确性跑分</strong>
+                    <small>用 GPQA-Diamond 核对回答</small>
+                  </span>
+                  <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+                </button>
+              </div>
+              <div class="shortcut" data-shortcut="prices">
+                <button
+                  type="button"
+                  draggable="true"
+                  class="drag-handle"
+                  aria-label="调整价格目录的位置，用上下方向键移动"
+                  title="拖动排序，或按上下方向键"
+                >
+                  ⠿
+                </button>
+                <button type="button" data-view="prices" class="shortcut-link">
+                  <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>
+                  <span>
+                    <strong>价格目录</strong>
+                    <small>维护每百万 token 的报价</small>
+                  </span>
+                  <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+                </button>
+              </div>
+            </div>
+          </section>
+        </section>
 
-      <section class="view" id="view-prices"><div class="page-heading"><div><span class="overline">PRICE CATALOG</span><h1>价格目录</h1><p>录入每百万 token 的报价。每次测试都会固定当时选用的价格版本。</p></div><span class="heading-symbol">◈</span></div><div class="panel form-panel"><div class="panel-heading"><span class="overline">NEW VERSION</span><h3>添加价格版本</h3><p>官方报价请附来源链接和核对日期；代理报价也可以单独录入。</p></div><form id="price-form" class="form"><div class="field-row three"><label>供应商<input name="provider" required placeholder="例如：DeepSeek 官方"></label><label>模型 ID<input name="model" required placeholder="例如：deepseek-chat"></label><label>币种<input name="currency" required value="USD" maxlength="8"></label></div><div class="field-row price-fields"><label>输入 / 1M tokens<input name="input_price" required type="number" step="any" min="0" placeholder="0.00"></label><label>缓存读取 / 1M<input name="cache_read_price" type="number" step="any" min="0" placeholder="可选"></label><label>缓存写入 / 1M<input name="cache_write_price" type="number" step="any" min="0" placeholder="可选"></label><label>输出 / 1M tokens<input name="output_price" required type="number" step="any" min="0" placeholder="0.00"></label></div><div class="field-row"><label>价格来源链接 <span class="optional">可选</span><input name="source_url" type="url" placeholder="https://..."></label><label>核对日期<input name="checked_at" id="price-date" type="date" required></label></div><div class="form-footer"><span>价格缺项时，CloudBench 不会虚构成本。</span><button class="primary" type="submit">保存价格 <span>↗</span></button></div></form></div><div class="panel catalog-panel"><div class="panel-heading"><span class="overline">SAVED VERSIONS</span><h3>已录入价格 <span class="title-count" id="price-count">0</span></h3></div><div class="table-wrap"><table><thead><tr><th>供应商 / 模型</th><th>输入</th><th>缓存读取</th><th>缓存写入</th><th>输出</th><th>币种</th><th>核对日期</th><th>来源</th></tr></thead><tbody id="price-rows"></tbody></table></div></div></section>
+        <section class="view" id="view-quality">
+          <header class="page-intro">
+            <div class="page-title">
+              <span class="page-emblem" aria-hidden="true"><svg class="icon"><use href="#i-check" /></svg></span>
+              <h1>正确性跑分</h1>
+            </div>
+            <p>用 GPQA-Diamond 检查模型的科学问答能力，答案在本地核对。</p>
+          </header>
+          <section class="sheet" aria-labelledby="quality-config-heading">
+            <header class="sheet-heading quality-sheet-heading">
+              <h2 id="quality-config-heading">配置评测</h2>
+              <span class="quality-dataset-tag">GPQA-Diamond · 198 题</span>
+            </header>
+            <form id="quality-form" class="form sheet-body">
+              <div class="quality-fields">
+                <label class="quality-wide">模型端点
+                  <select name="target_id" id="quality-target" required><option value="">请选择端点</option></select>
+                </label>
+                <label>并发数
+                  <input name="concurrency" type="number" value="16" min="1" max="64" required />
+                </label>
+                <label>每题输出上限 / tokens
+                  <input name="max_tokens" type="number" value="32768" min="128" max="65536" required />
+                </label>
+              </div>
+              <div class="quality-thinking">
+                <div class="field-row">
+                  <label>思考模式
+                    <select name="thinking_mode">
+                      <option value="thinking">开启</option>
+                      <option value="chat">关闭</option>
+                    </select>
+                  </label>
+                  <label>推理强度
+                    <select name="reasoning_effort">
+                      <option value="50">low · 50</option><option value="62">medium · 62</option>
+                      <option value="75" selected>high · 75</option><option value="100">max · 100</option>
+                    </select>
+                  </label>
+                </div>
+                <p class="field-note" id="quality-thinking-note">每题上限包含推理 token。输出截断计为未答对。</p>
+              </div>
+              <details class="quality-advanced">
+                <summary>费用与高级设置</summary>
+                <div class="quality-fields">
+                  <label class="quality-wide">价格版本
+                    <select name="price_id" id="quality-price"><option value="">不估算费用（仍记录 token 用量）</option></select>
+                  </label>
+                  <label>随机种子
+                    <input name="seed" type="number" value="42" min="0" max="4294967295" required />
+                  </label>
+                  <label>单题超时 / 秒
+                    <input name="timeout" type="number" value="900" min="10" max="3600" required />
+                  </label>
+                </div>
+                <p class="field-note">按随机种子打乱题目和选项。每题请求一次，不重试。</p>
+              </details>
+              <div class="quality-launch">
+                <button class="primary" type="submit" aria-describedby="quality-ready" disabled>开始跑分 →</button>
+                <div>
+                  <p id="quality-ready" role="status">正在读取评测状态…</p>
+                  <p class="field-note" id="quality-estimate"></p>
+                </div>
+              </div>
+            </form>
+          </section>
+          <section class="sheet" aria-labelledby="quality-history-heading">
+            <header class="sheet-heading quality-sheet-heading">
+              <h2 id="quality-history-heading">跑分记录</h2><span class="quality-count" id="quality-history-count"></span>
+            </header>
+            <div id="quality-history"><p class="quality-empty">正在读取跑分记录…</p></div>
+          </section>
+          <section id="quality-result" class="sheet" aria-labelledby="quality-title" hidden>
+            <header class="sheet-heading quality-sheet-heading">
+              <h2 id="quality-title" tabindex="-1">结果详情</h2>
+              <div class="quality-actions">
+                <button id="quality-cancel" type="button" class="ghost" hidden>停止评测</button>
+                <a id="quality-export" class="secondary">导出 JSON ↓</a>
+              </div>
+            </header>
+            <div class="sheet-body">
+              <p id="quality-progress"></p>
+              <p class="field-note" id="quality-stop-note" hidden>停止后不再发送新题；已提交的请求仍可能计费。</p>
+              <div id="quality-metrics" class="metric-grid"></div>
+              <details class="quality-method" open>
+                <summary>判分口径</summary>
+                <p id="quality-note"></p>
+              </details>
+            </div>
+            <div class="quality-items">
+              <h3>逐题结果</h3>
+              <div class="table-wrap">
+                <table aria-label="逐题作答与判分">
+                  <thead><tr>
+                    <th scope="col">题号</th><th scope="col">结果</th><th scope="col">模型 / 标准</th><th scope="col">输出 tokens</th>
+                  </tr></thead>
+                  <tbody id="quality-samples"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </section>
 
-      <section class="view" id="view-history"><div class="page-heading"><div><span class="overline">BENCHMARK ARCHIVE</span><h1>测试记录</h1><p>保留完整样本和每次测试所用的价格快照。</p></div><span class="heading-symbol">▤</span></div><div class="panel history-panel"><div class="panel-heading"><span class="overline">ALL RUNS</span><h3>历史运行</h3></div><div class="table-wrap"><table><thead><tr><th>时间</th><th>端点</th><th>模型</th><th>请求数</th><th>状态</th><th></th></tr></thead><tbody id="history-rows"></tbody></table></div><button type="button" class="ghost" id="history-more" aria-expanded="false" hidden>更多</button></div></section>
-      <footer class="footer"><span>cloudbench / local workspace</span><span>所有延迟均在当前设备测量 · 费用为估算</span></footer>
-    </main>
-  </div>
-</body>
+        <section class="view" id="view-targets">
+          <header class="page-intro">
+            <div class="page-title">
+              <span class="page-emblem" aria-hidden="true"><svg class="icon"><use href="#i-plug" /></svg></span>
+              <h1>模型端点</h1>
+            </div>
+            <p>连接本地或云端模型，运行流式性能测试。</p>
+          </header>
+          <div class="sheet connection-sheet">
+            <section class="connection-editor" aria-labelledby="connect-heading">
+              <header class="panel-heading">
+                <h2 id="connect-heading">添加端点</h2>
+                <p>填写服务地址，自动识别接口和可用模型。</p>
+              </header>
+              <form id="target-form" class="form">
+                <div class="field-row address-fields">
+                  <label>
+                    服务地址
+                    <input name="base_url" required type="url" placeholder="http://192.168.1.100:8000" />
+                  </label>
+                  <label>
+                    <span>API Key <small class="optional">可选</small></span>
+                    <input
+                      name="api_key"
+                      type="password"
+                      autocomplete="off"
+                      placeholder="服务不需要密钥时留空"
+                    />
+                  </label>
+                </div>
+                <div id="target-model-fields" hidden>
+                  <label>
+                    选择模型
+                    <select id="target-model-select">
+                      <option value="">请选择模型</option>
+                    </select>
+                  </label>
+                  <label>
+                    或填写模型名称
+                    <input name="model" placeholder="服务未列出模型时手动填写" />
+                  </label>
+                </div>
+                <details id="target-advanced">
+                  <summary>高级设置</summary>
+                  <div class="advanced-fields">
+                    <label>
+                      <span>显示名称 <small class="optional">可选</small></span>
+                      <input name="name" maxlength="100" placeholder="默认使用模型名称" />
+                    </label>
+                    <label>
+                      自定义接口格式
+                      <select name="protocol">
+                        <option value="">自动识别</option>
+                        <option value="openai">OpenAI Chat Completions</option>
+                        <option value="anthropic">Anthropic Messages</option>
+                      </select>
+                    </label>
+                    <p class="field-note">
+                      仅在自动连接失败时使用。手动指定格式后，服务地址须填写完整接口 URL，并原样请求。
+                    </p>
+                  </div>
+                </details>
+                <p id="target-connection-status" class="field-note" role="status" aria-live="polite"></p>
+                <div class="connect-footer">
+                  <button class="primary" type="submit">连接并识别 <span aria-hidden="true">↗</span></button>
+                  <p class="field-note">连接会发送少量短请求，不计入压测。<br />密钥加密保存，测速和跑分共用，重启后仍可用。</p>
+                </div>
+              </form>
+            </section>
+            <div class="saved-endpoints">
+              <div class="panel-heading">
+                <h3 id="saved-heading">
+                  已保存端点
+                  <span class="title-count" id="target-count">0</span>
+                </h3>
+              </div>
+              <div id="target-list" class="target-list"></div>
+              <button type="button" class="ghost" id="target-more" aria-expanded="false" hidden>
+                更多
+              </button>
+            </div>
+          </div>
+          <section class="run-panel" id="run-panel" aria-labelledby="create-run-heading">
+            <header class="panel-heading run-heading">
+              <div><h2 id="create-run-heading">创建测试</h2><p>选择目标、工作负载和发压方式。</p></div>
+              <span class="measure-type"><svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>流式测量</span>
+            </header>
+            <form id="run-form" class="form run-form">
+              <section class="sheet config-section" aria-labelledby="config-target">
+                <header class="config-heading">
+                  <span class="step-index" aria-hidden="true">01</span>
+                  <h3 id="config-target">测试目标</h3>
+                </header>
+                <div class="config-body">
+                  <div class="field-row">
+                    <label>
+                      目标端点
+                      <select name="target_id" id="run-target" required>
+                        <option value="">请选择端点</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>价格版本 <small class="optional">可选</small></span>
+                      <select name="price_id" id="run-price">
+                        <option value="">不计算 token 费用</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              </section>
+              <section class="sheet config-section" aria-labelledby="config-dataset">
+                <header class="config-heading">
+                  <span class="step-index" aria-hidden="true">02</span>
+                  <h3 id="config-dataset">工作负载</h3>
+                </header>
+                <div class="config-body">
+                  <label>
+                    选择数据集
+                    <select name="dataset_id" id="run-dataset" required>
+                      <option value="">请选择数据集</option>
+                    </select>
+                  </label>
+                  <div class="dataset-info" id="dataset-info">选择数据集后显示长度分布。</div>
+                  <div class="field-row">
+                    <label>
+                      <span id="count-label">测试条数</span>
+                      <input
+                        name="request_count"
+                        required
+                        type="number"
+                        min="1"
+                        step="1"
+                        placeholder="填写本次测试数量"
+                      />
+                      <span class="hint" id="count-hint">本次抽取的样本数量</span>
+                    </label>
+                    <label id="local-options" hidden>
+                      模型上下文上限 / K
+                      <input name="context_limit_k" type="number" min="2" max="4096" step="1" value="128" />
+                      <span class="hint">1 K = 1024 tokens</span>
+                    </label>
+                  </div>
+                  <div class="field-row">
+                    <label>
+                      最短输入 / 参考 tokens
+                      <input name="min_input_tokens" type="number" min="0" value="0" />
+                    </label>
+                    <label>
+                      输出上限 / tokens
+                      <input name="max_tokens" type="number" min="1" max="8192" value="128" required />
+                    </label>
+                  </div>
+                  <label id="agentx-request-limit" hidden>
+                    AgentX 模型请求上限
+                    <input
+                      name="agentx_request_limit"
+                      type="number"
+                      min="1"
+                      step="1"
+                      placeholder="例如 100"
+                    />
+                    <span class="hint">留空则回放所选会话的全部请求</span>
+                  </label>
+                </div>
+              </section>
+              <section class="sheet config-section" aria-labelledby="config-traffic">
+                <header class="config-heading">
+                  <span class="step-index" aria-hidden="true">03</span>
+                  <h3 id="config-traffic">发压方式</h3>
+                </header>
+                <div class="config-body">
+                  <div class="mode-switch" role="radiogroup" aria-label="发压方式">
+                    <label class="mode-choice">
+                      <input type="radio" name="mode" value="sync" checked />
+                      <span>
+                        <strong>同步串行</strong>
+                        <small>每个请求完成后再发送下一个</small>
+                      </span>
+                    </label>
+                    <label class="mode-choice">
+                      <input type="radio" name="mode" value="async" />
+                      <span>
+                        <strong>异步按 QPS</strong>
+                        <small>指定到达速率与最大在途请求数</small>
+                      </span>
+                    </label>
+                  </div>
+                  <label id="agentx-qps-scope" hidden>
+                    AgentX QPS 单位
+                    <select name="agentx_qps_scope">
+                      <option value="session">会话树启动数/秒</option>
+                      <option value="request">模型请求数/秒</option>
+                    </select>
+                  </label>
+                  <div class="field-row async-fields" id="async-fields" hidden>
+                    <label>
+                      <span id="rate-label">目标到达速率 / 请求每秒</span>
+                      <input name="request_rate" type="number" min="0" max="1000" step="any" value="5" />
+                      <span class="hint">0 = 不限制到达速率</span>
+                    </label>
+                    <label id="legacy-concurrency">
+                      最大并发数
+                      <input
+                        name="concurrency"
+                        type="number"
+                        min="1"
+                        max="1000000000"
+                        value="16"
+                        placeholder="默认 16；留空不限制"
+                      />
+                      <span class="hint">留空不限制并发</span>
+                    </label>
+                  </div>
+                  <div class="field-row" id="agentx-limits" hidden>
+                    <label>
+                      活跃会话树上限
+                      <input type="number" name="max_active_sessions" min="0" step="1" value="16" />
+                      <span class="hint">含正在等待子 Agent 的会话树；0 为不限</span>
+                    </label>
+                    <label>
+                      在途模型请求上限
+                      <input type="number" name="max_inflight_requests" min="0" step="1" value="16" />
+                      <span class="hint">所有会话共享；0 为不限</span>
+                    </label>
+                  </div>
+                  <div class="traffic-note" id="traffic-note">
+                    同步模式会以并发 1 串行发送，不设置目标 QPS。
+                  </div>
+                  <div class="field-row">
+                    <label>
+                      单请求超时 / 秒
+                      <input name="request_timeout" type="number" min="1" max="7200" value="900" />
+                    </label>
+                    <label>
+                      Agent 轮间等待 / ms
+                      <input name="turn_delay_ms" type="number" min="0" max="60000" value="0" />
+                    </label>
+                  </div>
+                  <p class="field-note" id="protocol-note" hidden></p>
+                  <div class="field-row output-options">
+                    <label class="check-label usage-check">
+                      <input type="checkbox" name="include_usage" checked />
+                      <span>
+                        请求流式 usage
+                        <small>若接口不支持 stream_options，请关闭</small>
+                      </span>
+                    </label>
+                    <label class="check-label usage-check">
+                      <input type="checkbox" name="ignore_eos" checked />
+                      <span>
+                        请求定长输出
+                        <small>发送 ignore_eos；实际长度以端点返回的用量为准</small>
+                      </span>
+                    </label>
+                  </div>
+                  <details>
+                    <summary>停止条件与缓存基线</summary>
+                    <div class="advanced-fields">
+                      <div class="field-row">
+                        <label>
+                          发压时长 / 秒
+                          <input
+                            name="duration_s"
+                            type="number"
+                            min="0.001"
+                            max="1000000000"
+                            step="any"
+                            placeholder="留空按测试数量结束"
+                          />
+                        </label>
+                        <label>
+                          最长收尾时间 / 秒
+                          <input
+                            name="drain_timeout_s"
+                            type="number"
+                            min="0"
+                            max="7200"
+                            step="any"
+                            placeholder="默认 120"
+                          />
+                        </label>
+                      </div>
+                      <p class="field-note">
+                        到点后不再新发请求，已经发出的请求继续接收。运行中也可以手动停止新发。
+                      </p>
+                      <label class="check-label">
+                        <input type="checkbox" name="require_full_baseline" />
+                        <span>
+                          要求完整缓存基线
+                          <small>
+                            仅用于已配置分层缓存指标的专用端点；缺少任一 rank 的必要计数就不发压。
+                          </small>
+                        </span>
+                      </label>
+                    </div>
+                  </details>
+                </div>
+              </section>
+              <details class="sheet hardware-disclosure">
+                <summary><strong>硬件成本</strong> <span class="optional">可选</span></summary>
+                <div class="field-row three hardware-row">
+                  <label>
+                    GPU 数量
+                    <input name="gpu_count" type="number" min="1" max="128" placeholder="例如：8" />
+                  </label>
+                  <label>
+                    每卡每小时成本
+                    <input
+                      name="gpu_hour_price"
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="例如：12.5"
+                    />
+                  </label>
+                  <label>
+                    币种
+                    <input name="gpu_currency" maxlength="8" value="CNY" />
+                  </label>
+                </div>
+              </details>
+              <div class="form-footer">
+                <span id="run-action-note">真实请求可能产生费用；建议先用少量请求试跑。</span>
+                <button class="primary" id="run-button" type="submit" aria-describedby="run-action-note">
+                  运行测试 <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </form>
+          </section>
+          <section class="result-panel run-report" id="result-panel" aria-labelledby="result-title" hidden>
+            <header class="report-header">
+              <div class="report-mode" id="report-mode"></div>
+              <h2 id="result-title">测试结果</h2>
+              <p id="result-subtitle" class="muted"></p>
+            </header>
+            <section class="sheet report-overview" aria-labelledby="report-overview-title">
+              <header class="sheet-heading report-section-heading">
+                <h3 id="report-overview-title">运行概况</h3>
+                <span class="report-status" id="run-status" role="status"></span>
+              </header>
+              <div class="sheet-body">
+                <div class="report-progress"><span id="run-progress"></span>
+                  <div class="progress-bar"><span id="run-progress-bar"></span></div>
+                </div>
+                <div id="result-metrics" class="report-kpis"></div>
+                <p class="result-note" id="result-note"></p>
+                <div class="result-actions" id="report-actions">
+                  <button class="primary" id="stop-run" hidden>停止新发请求</button>
+                  <button class="ghost danger" id="cancel-run" hidden>立即终止</button>
+                </div>
+              </div>
+            </section>
+            <section class="sheet" id="run-timeline" aria-labelledby="timeline-title">
+              <header class="sheet-heading report-section-heading">
+                <h3 id="timeline-title">运行曲线</h3>
+                <span class="muted" id="timeline-status"></span>
+              </header>
+              <div class="sheet-body">
+                <div id="timeline-summary" class="timeline-summary"></div>
+                <div class="timeline-grid" id="timeline-plots"></div>
+                <p class="timeline-caption">每秒采样。输出吞吐按用量上报时间计算；流式片段数不等于 token 数。</p>
+              </div>
+            </section>
+            <section class="sheet" id="report-measurements" hidden>
+              <header class="sheet-heading report-section-heading"><h3>详细指标</h3></header>
+              <div class="sheet-body" id="report-metric-body"></div>
+            </section>
+            <section class="sheet report-samples" aria-labelledby="sample-title">
+              <header class="sheet-heading report-section-heading">
+                <h3 id="sample-title">请求明细</h3><span class="muted" id="sample-range"></span>
+              </header>
+              <div class="table-wrap report-table-scroll" role="region" aria-labelledby="sample-title" tabindex="0">
+              <table class="report-table">
+                <thead>
+                  <tr>
+                    <th scope="col">序号</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">TTFT <small>ms</small></th>
+                    <th scope="col">TPOT <small>ms/tok</small></th>
+                    <th scope="col">E2E <small>ms</small></th>
+                    <th scope="col">输入 <small>tok</small></th>
+                    <th scope="col">输出 <small>tok</small></th>
+                    <th scope="col">缓存 <small>tok</small></th>
+                    <th scope="col">费用</th>
+                  </tr>
+                </thead>
+                <tbody id="sample-rows"></tbody>
+              </table>
+              </div>
+            </section>
+            <details class="sheet config-details">
+              <summary class="sheet-heading report-section-heading">运行配置</summary>
+              <dl class="result-config sheet-body" id="result-config"></dl>
+            </details>
+            <section class="sheet report-downloads" aria-label="导出结果">
+              <header class="sheet-heading report-section-heading"><h3>导出结果</h3><span class="muted">CSV</span></header>
+              <div class="sheet-body report-export-links">
+                <a id="export-summary">运行汇总 <span aria-hidden="true">↓</span></a>
+                <a id="export-samples">逐请求记录 <span aria-hidden="true">↓</span></a>
+                <a id="export-timeline">时间序列 <span aria-hidden="true">↓</span></a>
+              </div>
+            </section>
+          </section>
+        </section>
+
+        <section class="view" id="view-prices">
+          <header class="page-intro">
+            <div class="page-title">
+              <span class="page-emblem" aria-hidden="true"><svg class="icon"><use href="#i-tag" /></svg></span>
+              <h1>价格目录</h1>
+            </div>
+            <p>管理模型报价。每次测试沿用当时选定的价格版本。</p>
+          </header>
+
+          <section class="sheet price-register" aria-labelledby="prices-saved">
+            <header class="sheet-heading">
+              <h2 id="prices-saved">已录入价格 <span class="title-count" id="price-count">0</span></h2>
+              <span class="price-unit">每百万 tokens</span>
+            </header>
+            <p id="price-empty" class="sheet-body field-note" role="status">正在读取价格版本…</p>
+            <div id="price-table" class="table-wrap" hidden>
+              <table aria-labelledby="prices-saved">
+                <thead>
+                  <tr>
+                    <th scope="col">供应商 / 模型</th>
+                    <th scope="col">币种</th>
+                    <th scope="col">输入</th>
+                    <th scope="col">输出</th>
+                    <th scope="col">缓存读取</th>
+                    <th scope="col">缓存写入</th>
+                    <th scope="col">核对信息</th>
+                  </tr>
+                </thead>
+                <tbody id="price-rows"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="sheet price-editor" aria-labelledby="price-add">
+            <header class="sheet-heading"><h2 id="price-add">添加价格版本</h2></header>
+            <form id="price-form" class="form sheet-body">
+              <div class="field-row price-identity-fields">
+                <label>供应商<input name="provider" required placeholder="例如：DeepSeek 官方" /></label>
+                <label>模型 ID<input name="model" required placeholder="例如：deepseek-chat" /></label>
+                <label>币种<input name="currency" required value="USD" maxlength="8" /></label>
+              </div>
+              <fieldset class="price-group">
+                <legend>Token 单价 <span class="price-unit">每百万 tokens</span></legend>
+                <div class="field-row price-fields">
+                  <label>输入<input name="input_price" required type="number" step="any" min="0" placeholder="0.00" /></label>
+                  <label>输出<input name="output_price" required type="number" step="any" min="0" placeholder="0.00" /></label>
+                  <label><span>缓存读取 <small>可选</small></span>
+                    <input name="cache_read_price" type="number" step="any" min="0" aria-describedby="cache-price-note" />
+                  </label>
+                  <label><span>缓存写入 <small>可选</small></span>
+                    <input name="cache_write_price" type="number" step="any" min="0" aria-describedby="cache-price-note" />
+                  </label>
+                </div>
+                <p id="cache-price-note" class="field-note">缓存未单独报价时留空；明确免费才填 0。</p>
+              </fieldset>
+              <fieldset class="price-group">
+                <legend>报价来源</legend>
+                <div class="field-row price-source-fields">
+                  <label><span>来源链接 <small>可选</small></span>
+                    <input name="source_url" type="url" placeholder="https://…" />
+                  </label>
+                  <label>核对日期<input name="checked_at" id="price-date" type="date" required /></label>
+                </div>
+              </fieldset>
+              <div class="form-footer">
+                <button class="primary" type="submit">保存价格 <span aria-hidden="true">↗</span></button>
+              </div>
+            </form>
+          </section>
+        </section>
+
+        <section class="view" id="view-history">
+          <header class="page-intro">
+            <div class="page-title">
+              <span class="page-emblem" aria-hidden="true"><svg class="icon"><use href="#i-history" /></svg></span>
+              <h1>测试记录</h1>
+            </div>
+            <p>查看性能测试的配置、样本和价格快照。</p>
+          </header>
+          <section class="sheet" aria-labelledby="history-heading">
+            <div class="sheet-heading">
+              <h2 id="history-heading">历史运行</h2>
+              <span id="history-count" class="history-count"></span>
+            </div>
+            <div id="history-rows"><p class="records-empty">正在读取测试记录…</p></div>
+            <button type="button" class="ghost" id="history-more" aria-expanded="false" aria-controls="history-rows" hidden>
+              更多
+            </button>
+          </section>
+        </section>
+        <footer class="footer">
+          CloudBench
+          <span>／</span>
+          推理测试工作空间
+        </footer>
+      </main>
+    </div>
+  </body>
 </html>
