@@ -154,12 +154,17 @@ REPLAY_FIELDS = ("target_id dataset_id mode price_id request_rate arrival_patter
                  "duration_s drain_timeout_s require_full_baseline").split()
 
 
-async def prepare_run(body, root: Path, target, price, dataset):
-    """Freeze the workload and record both the requested and the wire-level settings."""
-    agentx = dataset["kind"] == "public:agentx"
+def requested_full_baseline(body):
     require_baseline = body.get("require_full_baseline", False)
     if not isinstance(require_baseline, bool):
         raise ApiError("require_full_baseline 必须是布尔值")
+    return require_baseline
+
+
+async def prepare_run(body, root: Path, target, price, dataset):
+    """Freeze the workload and record both the requested and the wire-level settings."""
+    agentx = dataset["kind"] == "public:agentx"
+    require_baseline = requested_full_baseline(body)
     run = {**traffic_settings(body, agentx), **generation_settings(body, agentx), **hardware_costs(body)}
     requested = {key: body[key] for key in REPLAY_FIELDS if key in body}
     requested.update(max_tokens=run["max_tokens"], ignore_eos=bool(run["ignore_eos"]),

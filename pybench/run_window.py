@@ -16,16 +16,22 @@ class RunWindow:
         self.idle.set()
         self.active = 0
         self.abandoned = 0
+        self.last_admission = None
         self.cutoff_time = None
         self.cutoff = {}
 
     def close(self, reason):
         if self.closed.is_set():
             return
-        self.cutoff_time = self.loop.time()
-        self.cutoff = dict(stop_reason=reason, admission_stopped_at=self.clock(),
+        # A finite workload completes naturally only after its responses return.
+        # Report its actual last admission, not when the scheduler finished waiting.
+        if reason == "workload_exhausted" and self.last_admission is not None:
+            self.cutoff_time, stopped_at, inflight = self.last_admission
+        else:
+            self.cutoff_time, stopped_at, inflight = self.loop.time(), self.clock(), self.active
+        self.cutoff = dict(stop_reason=reason, admission_stopped_at=stopped_at,
                            measurement_duration_s=round(self.cutoff_time - self.started, 6),
-                           inflight_at_stop=self.active)
+                           inflight_at_stop=inflight)
         self.closed.set()
         self.emit({"type": "admission_stopped", **self.cutoff})
 
@@ -38,6 +44,7 @@ class RunWindow:
         if self.closed.is_set():
             return False
         self.active += 1
+        self.last_admission = self.loop.time(), self.clock(), self.active
         self.idle.clear()
         return True
 

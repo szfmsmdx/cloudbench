@@ -182,6 +182,18 @@ class RunControlAPI(unittest.IsolatedAsyncioTestCase):
         result = await self.wait_done(path)
         self.assertEqual((result['run']['status'], len(self.requests)), ('completed',1))
 
+    async def test_natural_completion_times_last_admission_without_cutting_off_response(self):
+        path = await self.launch(session_count=1, agentx_request_limit=1, drain_timeout_s=0)
+        await self.arrived()
+        await asyncio.sleep(.05)
+        self.release.set()
+        result = await self.wait_done(path)
+        run = result["run"]
+        self.assertEqual((run["stop_reason"], run["inflight_at_stop"], run["abandoned_requests"]),
+                         ("workload_exhausted", 1, 0))
+        self.assertEqual(result["summary"]["success"], 1)
+        self.assertGreaterEqual(run["drain_duration_s"], .05)
+
     async def test_legacy_limits_and_immediate_cancel_still_work(self):
         path = await self.launch(request_count=1, concurrency=1)
         await self.arrived()

@@ -83,9 +83,12 @@ class CacheIntegrationTests(unittest.IsolatedAsyncioTestCase):
         data.mkdir()
         host_delta = 15
         with_host = True
+        expose_metrics = True
         requests = 0
 
         async def metrics(request):
+            if not expose_metrics:
+                return web.Response(text='')
             return web.Response(text=snapshot(
                 [(40+25*requests,100+100*requests,12+host_delta*requests,50+75*requests),(65,150,19,80)],
                 missing_host=None if with_host else 1))
@@ -114,24 +117,28 @@ class CacheIntegrationTests(unittest.IsolatedAsyncioTestCase):
         resp = await server.post('/api/targets',json={'name':'Mock','model':MODEL,'base_url':str(upstream.make_url('/v1'))})
         target = await resp.json()
         self.assertEqual(resp.status,201,target)
-        (data/'dedicated-vllm-metrics.json').write_text(json.dumps({target['id']:{'url':str(upstream.make_url('/metrics')),'ranks':2}}))
+        config = data / 'dedicated-vllm-metrics.json'
+        metrics_url = str(upstream.make_url('/metrics'))
+        config.write_text(json.dumps({target['id']:{'url':metrics_url,'ranks':2}}))
         dataset = {'id':'public:mock','kind':'public:mock','name':'Mock data'}
         item = {'id':'fixture','index':0,'events':[{'type':'request','messages':[{'role':'user','content':'test'}]}]}
+
+        async def run_once(**extra):
+            with patch('pybench.web.app.dataset_entry',return_value=dataset), patch('pybench.web.admission.select_for_run',return_value=[item]):
+                resp = await server.post('/api/runs',json={'target_id':target['id'],'dataset_id':dataset['id'],
+                                          'mode':'sync','max_tokens':2,'request_count':1,**extra})
+            run = await resp.json()
+            self.assertEqual(resp.status,202,run)
+            if active := cb.active.get(run['id']):
+                await asyncio.wait_for(active.task, 10)
+            path = '/api/runs/' + run['id']
+            return path, await (await server.get(path)).json()
+
         for host_delta, with_host, cpu, source, rate in [(15,True,15,'engine_gpu_cpu',40),
                                                        (0,True,0,'engine_gpu_cpu',25),
                                                        (0,False,None,'usage',25)]:
             with self.subTest(cpu=cpu):
-                with patch('pybench.web.app.dataset_entry',return_value=dataset), patch('pybench.web.admission.select_for_run',return_value=[item]):
-                    resp = await server.post('/api/runs',json={'target_id':target['id'],'dataset_id':dataset['id'],
-                                                              'mode':'sync','max_tokens':2,'request_count':1})
-                run = await resp.json()
-                self.assertEqual(resp.status,202,run)
-                path = f'/api/runs/{run["id"]}'
-                for _ in range(300):
-                    details = await (await server.get(path)).json()
-                    if details['run']['status'] != 'running':
-                        break
-                    await asyncio.sleep(.02)
+                path, details = await run_once()
                 self.assertEqual(details['run']['status'],'completed',details)
                 receipt = details['run']['cache_baseline']
                 self.assertEqual(receipt['status'], 'ready' if with_host else 'partial')
@@ -151,17 +158,25 @@ class CacheIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         sent_before = requests
         # A strict run cannot send even the first workload request on a partial baseline.
-        with patch('pybench.web.app.dataset_entry',return_value=dataset), patch('pybench.web.admission.select_for_run',return_value=[item]):
-            resp = await server.post('/api/runs',json={'target_id':target['id'],'dataset_id':dataset['id'],
-                                      'mode':'sync','max_tokens':2,'request_count':1,'require_full_baseline':True})
-        self.assertEqual(resp.status, 202)
-        ident = (await resp.json())['id']
-        active = cb.active.get(ident)
-        if active:
-            await active.task
-        rejected = await (await server.get('/api/runs/'+ident)).json()
+        _, rejected = await run_once(require_full_baseline=True)
         self.assertEqual(rejected['run']['status'], 'error')
         self.assertEqual(rejected['run']['cache_baseline']['status'], 'partial')
         self.assertTrue(rejected['run']['cache_baseline']['required'])
         self.assertEqual(requests, sent_before)
         self.assertEqual(rejected['samples'], [])
+
+        expose_metrics = False
+        for fields, strict in [({}, False), ({'ranks': 0}, True)]:
+            with self.subTest(invalid_config=fields, strict=strict):
+                config.write_text(json.dumps({target['id']: {'url': metrics_url, **fields}}))
+                before = requests
+                _, details = await run_once(require_full_baseline=strict)
+                receipt = details['run']['cache_baseline']
+                self.assertEqual((receipt['status'], receipt['reason'], receipt['required']),
+                                 ('unavailable', 'invalid_ranks', strict))
+                self.assertIsNone(receipt['complete_ranks'])
+                self.assertEqual(details['run']['status'], 'error' if strict else 'completed')
+                self.assertEqual(requests - before, 0 if strict else 1)
+                self.assertEqual(len(details['samples']), 0 if strict else 1)
+                if not strict:
+                    self.assertEqual(details['summary']['cache_source'], 'usage')

@@ -6,9 +6,10 @@ from aiohttp import web
 
 from pybench.quality import Quality
 from pybench.secrets import CredentialStore
+from pybench.vllm_cache import target_cache_config
 from pybench.workloads import available_datasets, dataset_entry
 from . import ROOT
-from .admission import prepare_run, RunSlot
+from .admission import prepare_run, requested_full_baseline, RunSlot
 from .http import ApiError, body_json, errors, json_response
 from .reports import Reports
 from .storage import Store
@@ -84,6 +85,9 @@ class CloudBench:
             if target is None:
                 raise ApiError("目标不存在", 404)
             if not target.get("endpoint_url"):
+                if (requested_full_baseline(body) or
+                        target_cache_config(self.root, target["id"]).get("require_full_baseline")):
+                    raise ApiError("此测试要求完整缓存基线。请先在模型端点页点击「重新连接」验证端点，再创建测试。")
                 await self.targets.verify_target(target)
             price = self.store.price(body.get("price_id"))
             dataset = dataset_entry(self.root, body.get("dataset_id"))

@@ -9,7 +9,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from pybench.connection import connect
-from server import create_app
+from pybench.workloads import write_snapshot
+from server import CloudBench, create_app
 
 
 class ConnectionTests(unittest.IsolatedAsyncioTestCase):
@@ -162,3 +163,31 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(state['targets'][0]['protocol'], 'openai')
             finally:
                 await client.close()
+
+    async def test_strict_legacy_target_requires_separate_connection_but_ordinary_run_probes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'public').mkdir()
+            write_snapshot(root, 'hotpotqa', [
+                {'id': 'one', 'turns': [{'messages': [{'role': 'user', 'content': 'workload'}], 'input_tokens': 1}]}
+            ], {'complete': True})
+            cloud = CloudBench(root / 'data', root)
+            cloud.insert('targets', dict(id='old', name='old', model='mock', created_at='2026-01-01',
+                                         base_url=str(self.mock.make_url('/v1'))))
+            config = root / 'data/dedicated-vllm-metrics.json'
+            body = dict(target_id='old', dataset_id='public:hotpotqa', mode='sync', max_tokens=8)
+            async with TestClient(TestServer(cloud.app)) as client:
+                for caller_strict in (True, False):
+                    config.write_text(json.dumps({} if caller_strict else {'old': {'require_full_baseline': True}}))
+                    response = await client.post('/api/runs', json={**body, 'require_full_baseline': caller_strict})
+                    self.assertEqual(response.status, 400)
+                    self.assertIn('重新连接', (await response.json())['error'])
+                    self.assertEqual(self.calls, [])
+                config.write_text('{}')
+                response = await client.post('/api/runs', json=body)
+                self.assertEqual(response.status, 202)
+                await cloud.slot.task
+                result = cloud.read_run((await response.json())['id'])
+                self.assertEqual(result['status'], 'completed')
+                self.assertEqual([payload['messages'][0]['content'] for _, payload in self.calls],
+                                 ['Reply OK.', 'workload'])

@@ -23,13 +23,11 @@ def usage_from(raw: Any) -> dict[str, Any]:
 
     prompt = nonnegative(usage.get("prompt_tokens", usage.get("input_tokens")))
     output = nonnegative(usage.get("completion_tokens", usage.get("output_tokens")))
-    cached = nonnegative(
-        usage.get("prompt_cache_hit_tokens")
-        if usage.get("prompt_cache_hit_tokens") is not None
-        else (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
-    )
-    if cached is None:
-        cached = nonnegative((usage.get("input_tokens_details") or {}).get("cached_tokens"))
+    cached = nonnegative(usage.get("prompt_cache_hit_tokens"))
+    for key in ("prompt_tokens_details", "input_tokens_details"):
+        details = usage.get(key)
+        if cached is None and isinstance(details, dict):
+            cached = nonnegative(details.get("cached_tokens"))
     writes = nonnegative(usage.get("cache_creation_input_tokens"))
     anthropic_input = nonnegative(usage.get('input_tokens'))
     if 'cache_read_input_tokens' in usage:
@@ -149,10 +147,15 @@ async def _read_stream(response, anthropic, observed, clock, progress):
             output = anthropic_output(chunk)
         else:
             report = chunk.get('usage')
-            if isinstance(report, dict):
-                observed.usage = report
-            reason = next((c['finish_reason'] for c in chunk.get('choices') or [] if c.get('finish_reason')), None)
             output = has_output(chunk)
+            if output and observed.usage:
+                # Output after a usage update makes that output count provisional.
+                # Input and cache counters still describe the same request.
+                observed.usage.pop('completion_tokens', None)
+                observed.usage.pop('output_tokens', None)
+            if isinstance(report, dict):
+                observed.usage = {**(observed.usage or {}), **report}
+            reason = next((c['finish_reason'] for c in chunk.get('choices') or [] if c.get('finish_reason')), None)
         if reason:
             observed.finish_reason = reason
         if output:

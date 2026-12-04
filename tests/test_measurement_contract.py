@@ -51,6 +51,28 @@ class StreamCompletionTests(unittest.IsolatedAsyncioTestCase):
                     if mode == 'error-after-finish':
                         self.assertIn('server failed', result['error'])
 
+    async def test_openai_usage_must_cover_the_last_output(self):
+        events = [
+            {"choices": [{"delta": {"content": "a"}}], "usage": {"prompt_tokens": 5, "completion_tokens": 1}},
+            {"choices": [{"delta": {"content": "b"}}]},
+        ]
+
+        async def respond(request):
+            prompt = (await request.json())["messages"][0]["content"]
+            frames = events + ([{"usage": {"completion_tokens": 3}}] if prompt == "final" else [])
+            text = "".join(f"data: {json.dumps(event)}\n\n" for event in frames) + "data: [DONE]\n\n"
+            return web.Response(text=text, content_type="text/event-stream")
+
+        app = web.Application()
+        app.router.add_post("/v1/chat/completions", respond)
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            config = {"target": {"model": "mock", "base_url": str(server.make_url("/v1"))}, "run": {"max_tokens": 8}}
+            for prompt, expected in (("provisional", None), ("final", 3)):
+                with self.subTest(prompt=prompt):
+                    item = {"index": 0, "messages": [{"role": "user", "content": prompt}]}
+                    row = await measure_request(session, config, item, 1, asyncio.get_running_loop().time(), None)
+                    self.assertEqual((row["status"], row["prompt_tokens"], row["completion_tokens"]), ("ok", 5, expected))
+
     async def test_protocol_done_does_not_need_http_socket_close(self):
         release = asyncio.Event()
 

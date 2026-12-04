@@ -16,6 +16,33 @@ from pybench.web.http import ApiError, body_json, number, json_response
 from pybench.web.storage import Store
 
 
+def answer_fields(body, anthropic):
+    if not isinstance(body, dict):
+        raise ValueError('响应不是 JSON 对象')
+    if body.get('error'):
+        raise RuntimeError(str(body['error']))
+    if anthropic:
+        blocks = body.get('content')
+        if not isinstance(blocks, list) or any(not isinstance(b, dict) for b in blocks):
+            raise ValueError('Anthropic 响应的 content 应为内容块列表')
+        text = ''.join(b.get('text', '') for b in blocks if b.get('type') == 'text')
+        reasoning = ''.join(b.get('thinking', '') for b in blocks if b.get('type') == 'thinking')
+        finish = body.get('stop_reason')
+    else:
+        choices = body.get('choices')
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ValueError('OpenAI 响应缺少有效 choices')
+        message = choices[0].get('message')
+        if not isinstance(message, dict):
+            raise ValueError('OpenAI 响应缺少有效 message')
+        text = message.get('content')
+        reasoning = message.get('reasoning_content') or message.get('reasoning')
+        finish = choices[0].get('finish_reason')
+    if any(v is not None and not isinstance(v, str) for v in (text, reasoning, finish)):
+        raise ValueError('回答、推理内容与结束原因必须是文本或 null')
+    return text or '', reasoning or '', finish
+
+
 async def answer_question(session, run, target, key, headers, seq, question):
     """Score one non-streaming response; transport and parsing failures stay in the denominator."""
     anthropic = target_protocol(target) == 'anthropic'
@@ -34,18 +61,7 @@ async def answer_question(session, run, target, key, headers, seq, question):
             if response.status >= 300:
                 raise RuntimeError(f'HTTP {response.status}: {(await response.text())[:300]}')
             body = await response.json()
-        if body.get('error'):
-            raise RuntimeError(str(body['error']))
-        if anthropic:
-            text = ''.join(b.get('text', '') for b in body.get('content', []) if b.get('type') == 'text')
-            reasoning = ''.join(b.get('thinking', '') for b in body.get('content', []) if b.get('type') == 'thinking')
-            finish = body.get('stop_reason')
-        else:
-            choice = (body.get('choices') or [{}])[0]
-            message = choice.get('message') or {}
-            text = message.get('content') or ''
-            reasoning = message.get('reasoning_content') or message.get('reasoning') or ''
-            finish = choice.get('finish_reason')
+        text, reasoning, finish = answer_fields(body, anthropic)
         parsed = usage_from(body.get('usage'))
         sample.update(response=text, reasoning=reasoning, finish_reason=finish,
                       returned_model=body.get('model'), **parsed, **gpqa.score(text, question['expected'], finish))

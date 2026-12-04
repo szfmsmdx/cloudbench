@@ -45,6 +45,11 @@ def decode(text, model, ranks, diagnostics=None):
     return {k: v for k, v in values.items() if k[0] in ids}
 
 
+def target_cache_config(root, target_id):
+    path = Path(root) / 'data' / 'dedicated-vllm-metrics.json'
+    return (json.loads(path.read_text(encoding='utf-8')).get(target_id) or {}) if path.is_file() else {}
+
+
 class CacheMeter:
     def __init__(self, db, run, config):
         self.db, self.run, self.config = db, run, config
@@ -55,9 +60,7 @@ class CacheMeter:
 
     @classmethod
     def for_run(cls, db, root, run):
-        path = Path(root)/'data'/'dedicated-vllm-metrics.json'
-        if not path.is_file(): return None
-        config = json.loads(path.read_text()).get(run['target_id'])
+        config = target_cache_config(root, run['target_id'])
         return cls(db,run,config) if config else None
 
     @classmethod
@@ -68,18 +71,21 @@ class CacheMeter:
         receipt = {'required': required, 'expected_ranks': None, 'observed_ranks': None,
                    'complete_ranks': None, 'status': 'not_configured'}
         if meter:
-            await meter.start()
-            receipt.update(expected_ranks=meter.config['ranks'], **meter.diagnostics)
-            if meter.base is not None:
-                complete = sum(all((engine, field) in meter.base for field in SERIES.values())
-                               for engine in meter.engines)
-                receipt.update(observed_ranks=len(meter.engines), complete_ranks=complete,
-                               status='ready' if complete == meter.config['ranks'] else 'partial')
+            ranks = meter.config.get('ranks')
+            if type(ranks) is not int or ranks < 1:
+                receipt.update(status='unavailable', reason='invalid_ranks')
             else:
-                receipt['status'] = 'partial' if receipt['observed_ranks'] else 'unavailable'
+                await meter.start()
+                receipt.update(expected_ranks=ranks, **meter.diagnostics)
+                if meter.base is not None and receipt['complete_ranks'] == ranks:
+                    receipt['status'] = 'ready'
+                else:
+                    receipt['status'] = 'partial' if receipt['observed_ranks'] else 'unavailable'
         db.execute('UPDATE runs SET require_full_baseline=?,cache_baseline=? WHERE id=?',
                    (int(required), json.dumps(receipt), run['id']))
         if required and receipt['status'] != 'ready':
+            if receipt.get('reason') == 'invalid_ranks':
+                raise ValueError('专用 vLLM metrics 的 ranks 必须是正整数；未开始发压。')
             raise ValueError('未取得完整的 vLLM GPU/CPU 缓存基线；未开始发压。'
                              '请检查专用 metrics 配置、模型名称与各 rank 的四组计数。')
         return meter
