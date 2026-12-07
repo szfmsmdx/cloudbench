@@ -2,7 +2,12 @@ import { $, api, dateTime, fmt, metric, setSelectOptions, toast } from './ui.js'
 
 const status = { running: '运行中', stopping: '正在停止', completed: '已完成', cancelled: '已停止', error: '失败' };
 const profiles = { smoke: '流程试跑', standard: '正式回放' };
-const files = { summary: '汇总 JSON', requests: '逐请求 JSONL', log: '完整日志' };
+const files = { summary: '汇总 JSON', requests: '逐请求 JSONL', log: '完整日志',
+  server_metrics: '服务端原始 JSONL', cache_timeline: '缓存时间序列 JSON' };
+const latencyLabels = { time_to_first_token: 'TTFT', inter_token_latency: 'ITL',
+  full_response_inter_token_latency: 'TPOT（至响应结束）', request_latency: 'E2E' };
+const percentiles = ['p50', 'p90', 'p95', 'p99'];
+const percent = value => value == null ? '—' : fmt(value, 2) + '%';
 const routes = '/api/agentx';
 
 export function mountAgentX(getCatalog) {
@@ -50,6 +55,31 @@ export function mountAgentX(getCatalog) {
     } else history.replaceChildren(grid);
   }
 
+  function renderMeasurement(run) {
+    const latency = Object.entries(latencyLabels).filter(([key]) => run.latency?.[key]);
+    $('#agentx-latency').hidden = latency.length === 0;
+    $('#agentx-latency-rows').innerHTML = latency.map(([key, label]) => {
+      const row = run.latency[key];
+      return '<tr><th scope="row">' + label + '</th>' +
+        [...percentiles.map(p => fmt(row[p], 2)), fmt(row.count, 0)].map(v => '<td>' + v + '</td>').join('') + '</tr>';
+    }).join('');
+
+    const phases = [['warmup', '预热'], ['profiling', '正式']].filter(([key]) => run.cache_phases?.[key]);
+    $('#agentx-cache').hidden = ['running', 'stopping'].includes(run.status);
+    $('#agentx-cache-scroll').hidden = !phases.length;
+    $('#agentx-cache-note').textContent = run.cache_warning || (phases.length
+      ? 'KV 峰值取最高 rank；前缀命中率按已观测区间的 token 增量统计。'
+      : '没有采到缓存指标。请检查服务端 /metrics 是否可达。');
+    $('#agentx-cache-rows').innerHTML = phases.map(([key, label]) => {
+      const phase = run.cache_phases[key], hits = phase.prefix_cache || {};
+      const hitText = [['vllm_gpu', 'GPU'], ['sglang_combined', '缓存（未分层）']]
+        .filter(([source]) => hits[source]?.hit_pct != null)
+        .map(([source, name]) => name + ' ' + percent(hits[source].hit_pct)).join(' / ') || '—';
+      return '<tr><th scope="row">' + label + '</th><td>' + percent(phase.kv_cache_usage_pct) + ' / ' +
+        percent(phase.kv_cache_rank_peak_pct) + '</td><td>' + hitText + '</td><td>' + fmt(phase.scrapes, 0) + '</td></tr>';
+    }).join('');
+  }
+
   function render(run) {
     results.hidden = false;
     $('#agentx-title').textContent = run.target_name + ' · 回放结果';
@@ -59,16 +89,21 @@ export function mountAgentX(getCatalog) {
       run.submission_valid === false ? '未通过 Harness 校验' : '暂无 Harness 校验结果';
     $('#agentx-method').textContent = [mode, run.concurrency + ' 棵活跃树', run.duration_s + ' 秒发压',
       run.dataset === '256k' ? 'WEKA 062126 · 256K' : 'WEKA 062126 · 原长',
+      ...(run.harness_version ? ['Harness ' + run.harness_version] : []),
       ...(run.invalid_reasons || [])].join(' · ');
     stop.hidden = !['running', 'stopping'].includes(run.status);
     stop.disabled = stopped || run.status === 'stopping';
     stop.textContent = run.status === 'stopping' ? '正在停止…' : '停止测试';
-    const stats = run.metrics || {};
+    const stats = { ...run.metrics, interactivity_p90: run.interactivity_p90 };
     const cards = [['request_count', '模型请求', '条'],
       ['request_throughput', '请求吞吐', 'req/s'], ['output_token_throughput', '输出吞吐', 'tok/s'],
-      ['time_to_first_token', 'TTFT P50', 'ms'], ['inter_token_latency', 'ITL P50', 'ms']];
+      ['interactivity_p90', 'P90 交互性', 'tok/s/user', '全响应 TPOT 的 P90 取倒数']];
+    if (!Object.keys(run.latency || {}).length) {
+      cards.push(['time_to_first_token', 'TTFT P50', 'ms'], ['inter_token_latency', 'ITL P50', 'ms']);
+    }
     $('#agentx-metrics').innerHTML = cards.filter(([key]) => stats[key] != null)
-      .map(([key, name, unit]) => metric(name, fmt(stats[key], 2), unit, 'Harness · 不含预热')).join('');
+      .map(([key, name, unit, foot]) => metric(name, fmt(stats[key], 2), unit, foot || 'Harness · 不含预热')).join('');
+    renderMeasurement(run);
     $('#agentx-artifacts').replaceChildren(...run.artifacts.map(name => {
       const link = document.createElement('a');
       link.className = 'secondary';
