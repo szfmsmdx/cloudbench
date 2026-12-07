@@ -346,7 +346,7 @@
                 </label>
               </div>
               <details class="quality-advanced">
-                <summary>上下文与随机种子</summary>
+                <summary>回放与指标采集设置</summary>
                 <div class="quality-fields">
                   <label>服务上下文上限 / tokens
                     <input name="max_context_length" type="number" min="1024" max="4194304" placeholder="留空，不筛选长轨迹" />
@@ -355,6 +355,10 @@
                     <input name="seed" type="number" value="42" min="0" max="4294967295" required />
                   </label>
                 </div>
+                <label>额外的服务端指标地址
+                  <textarea name="server_metrics_urls" rows="2" maxlength="4096" spellcheck="false" placeholder="http://worker:8000/metrics" aria-describedby="agentx-metrics-address-note"></textarea>
+                </label>
+                <p id="agentx-metrics-address-note" class="field-note">留空使用模型端点同源的 /metrics。经过路由器时，逐行填写 worker 地址，摘要只统计这些地址。</p>
               </details>
               <p class="field-note" id="agentx-profile-note">试跑最多加载 8 条轨迹，只验证流程，不作为正式成绩。</p>
               <div class="quality-launch">
@@ -372,6 +376,25 @@
               <p id="agentx-progress"></p>
               <p id="agentx-method" class="field-note"></p>
               <div id="agentx-metrics" class="metric-grid"></div>
+              <section id="agentx-latency" class="agentx-measurement" aria-labelledby="agentx-latency-heading" hidden>
+                <h3 id="agentx-latency-heading">正式阶段 · 延迟分位数</h3>
+                <div class="report-table-scroll" tabindex="0" role="region" aria-label="延迟分位数，可横向滚动">
+                  <table class="data-table latency-table agentx-table">
+                    <thead><tr><th scope="col">每请求延迟（ms）</th><th scope="col">P50</th><th scope="col">P90</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">样本</th></tr></thead>
+                    <tbody id="agentx-latency-rows"></tbody>
+                  </table>
+                </div>
+              </section>
+              <section id="agentx-cache" class="agentx-measurement" aria-labelledby="agentx-cache-heading" hidden>
+                <h3 id="agentx-cache-heading">服务端缓存</h3>
+                <p id="agentx-cache-note" class="field-note"></p>
+                <div id="agentx-cache-scroll" class="report-table-scroll" tabindex="0" role="region" aria-label="缓存指标，可横向滚动">
+                  <table class="data-table latency-table agentx-table">
+                    <thead><tr><th scope="col">阶段</th><th scope="col">KV 利用率 均值 / 峰值</th><th scope="col">前缀命中率</th><th scope="col">采样点</th></tr></thead>
+                    <tbody id="agentx-cache-rows"></tbody>
+                  </table>
+                </div>
+              </section>
               <div id="agentx-artifacts" class="quality-actions"></div>
               <details class="quality-method">
                 <summary>运行日志（末尾）</summary>

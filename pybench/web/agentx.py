@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from aiohttp import web
 
+from pybench.agentx_metrics import latency_metrics, server_telemetry
 from pybench.telemetry import utc_now
 from .http import ApiError, body_json, json_response, number, required_string
 
@@ -25,10 +26,33 @@ DATASETS = {
 ARTIFACTS = {
     "summary": "profile_export_aiperf.json",
     "requests": "profile_export.jsonl",
+    "server_metrics": "server_metrics_export.jsonl",
+    "cache_timeline": "cloudbench_cache_timeline.json",
     "log": "harness.log",
 }
 KEY_ENV = "CLOUDBENCH_AGENTX_TARGET_KEY"
 ACTIVE = {"running", "stopping"}
+
+
+def metrics_urls(value):
+    if not isinstance(value, str) or len(value) > 4096:
+        raise ApiError("服务端指标地址须为 HTTP(S) URL，每行一个")
+    urls = list(dict.fromkeys(value.split()))
+    if len(urls) > 16:
+        raise ApiError("每次最多采集 16 个服务端指标地址")
+    for url in urls:
+        try:
+            parsed = urlsplit(url)
+            if (parsed.scheme in {"http", "https"} and parsed.hostname and
+                    parsed.username is None and parsed.password is None and
+                    not parsed.query and not parsed.fragment and
+                    (parsed.port is None or parsed.port > 0)):
+                continue
+        except ValueError:
+            pass
+        raise ApiError("服务端指标地址须为 HTTP(S) URL，不能包含凭据、查询参数或片段")
+    normalized = (url.rstrip("/") for url in urls)
+    return list(dict.fromkeys(url if url.endswith("/metrics") else url + "/metrics" for url in normalized))
 
 
 def options(body):
@@ -47,6 +71,7 @@ def options(body):
                 duration_s=number(body.get("duration_s"), "正式发压时长", 10 if smoke else 900,
                                   300 if smoke else 86400, True),
                 seed=number(body.get("seed", 42), "随机种子", 0, 4294967295, True),
+                server_metrics_urls=metrics_urls(body.get("server_metrics_urls", "")),
                 max_context_length=number(context, "服务上下文上限", 1024, 4194304, True)
                 if context not in (None, "") else None)
 
@@ -57,7 +82,10 @@ def command(executable, run, endpoint, directory, key):
             "--model=" + run["model"], "--tokenizer=" + run["tokenizer"],
             "--public-dataset", DATASETS[run["dataset"]], "--concurrency", str(run["concurrency"]),
             "--benchmark-duration", str(run["duration_s"]), "--random-seed", str(run["seed"]),
-            "--use-server-token-count", "--output-artifact-dir", str(directory), "--ui", "simple"]
+            "--use-server-token-count", "--output-artifact-dir", str(directory), "--ui", "simple",
+            "--server-metrics-formats", "json", "csv", "jsonl"]
+    if run.get("server_metrics_urls"):
+        args.extend(["--server-metrics", *run["server_metrics_urls"]])
     if run["max_context_length"] is not None:
         args.extend(["--max-context-length", str(run["max_context_length"])])
     if run["profile"] == "smoke":
@@ -201,6 +229,17 @@ class AgentX:
             report = self.file(run, "summary")
             if report.is_file():
                 run.update(read_summary(report))
+            source = self.file(run, "server_metrics")
+            if source.is_file():
+                try:
+                    expected = run["server_metrics_urls"]
+                    run["cache_phases"] = await asyncio.to_thread(
+                        server_telemetry, source, run["model"], self.file(run, "cache_timeline"), expected)
+                    observed = run["cache_phases"].get("profiling", {}).get("endpoints", 0)
+                    if expected and observed < len(expected):
+                        run["cache_warning"] = f"正式阶段仅采到 {observed}/{len(expected)} 个指定端点，不代表整组。"
+                except (OSError, ValueError, TypeError, AttributeError, OverflowError):
+                    run["cache_warning"] = "无法读取服务端指标，原始导出仍可下载。"
             if not job.stop.is_set():
                 if run["exit_code"]:
                     run.update(status="error", error=f"Harness 退出（代码 {run['exit_code']}），请查看运行日志。")
@@ -271,5 +310,8 @@ def read_summary(path: Path):
         value = value.get(stat) if isinstance(value, dict) else value
         if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
             values[key] = value
-    return {"metrics": values, "submission_valid": metadata.get("submission_valid"),
+    latency, interactivity = latency_metrics(metrics)
+    return {"metrics": values, "latency": latency, "interactivity_p90": interactivity,
+            "harness_version": result.get("aiperf_version"),
+            "submission_valid": metadata.get("submission_valid"),
             "invalid_reasons": metadata.get("submission_invalid_reasons") or []}

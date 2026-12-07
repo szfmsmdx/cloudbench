@@ -35,9 +35,14 @@ from pathlib import Path
 folder = Path(sys.argv[1])
 print(os.environ[sys.argv[2]], flush=True)
 (folder / 'profile_export_aiperf.json').write_text(json.dumps({
-    'request_count': {'avg': 4}, 'time_to_first_token': {'p50': 80},
+    'aiperf_version': '1.0.14', 'request_count': {'avg': 4},
+    'time_to_first_token': {'unit': 'ms', 'p50': 80, 'p95': 200, 'count': 4},
+    'full_response_inter_token_latency': {'p90': 20, 'p99': 32, 'count': 4},
     'metadata': {'submission_valid': False, 'submission_invalid_reasons': ['unsafe_override']}}))
 (folder / 'profile_export.jsonl').write_text('{}\n')
+scrape = {'benchmark_phase': 'profiling', 'endpoint_url': 'http://worker:8000/metrics',
+          'timestamp_ns': 100, 'metrics': {'vllm:kv_cache_usage_perc': [{'value': .14}]}}
+(folder / 'server_metrics_export.jsonl').write_text(json.dumps(scrape) + '\n')
 """
         def fake_launch(executable, run, endpoint, folder, key):
             args = command(executable, run, endpoint, folder, key)
@@ -45,19 +50,29 @@ print(os.environ[sys.argv[2]], flush=True)
             self.assertIn("${" + KEY_ENV + "}", args)
             self.assertIn("--unsafe-override", args)
             self.assertIn("--max-context-length", args)
+            self.assertIn("--server-metrics-formats", args)
+            self.assertIn("http://worker:8000/metrics", args)
             self.assertNotIn("--request-rate", args)
             return [sys.executable, "-c", script, str(folder), KEY_ENV]
 
         with patch("pybench.web.agentx.command", fake_launch):
-            response = await self.client.post("/api/agentx", json=self.body)
+            response = await self.client.post("/api/agentx", json={
+                **self.body, "server_metrics_urls": "http://worker:8000/metrics"})
             self.assertEqual(response.status, 202)
             ident = (await response.json())["id"]
             await self.owner.slot.task
         detail = await (await self.client.get(f"/api/agentx/{ident}")).json()
         self.assertEqual(detail["status"], "completed", detail)
         self.assertEqual(detail["metrics"], {"request_count": 4, "time_to_first_token": 80})
+        self.assertEqual(detail["harness_version"], "1.0.14")
+        self.assertEqual(detail["latency"]["time_to_first_token"]["count"], 4)
+        self.assertEqual(detail["latency"]["time_to_first_token"]["p95"], 200)
+        self.assertEqual(detail["interactivity_p90"], 50)
+        self.assertAlmostEqual(detail["cache_phases"]["profiling"]["kv_cache_usage_pct"], 14)
         self.assertFalse(detail["submission_valid"])
-        self.assertEqual(set(detail["artifacts"]), {"summary", "requests", "log"})
+        self.assertEqual(set(detail["artifacts"]), {"summary", "requests", "log", "server_metrics", "cache_timeline"})
+        timeline = await self.client.get(f"/api/agentx/{ident}/artifacts/cache_timeline")
+        self.assertEqual((await timeline.json())["samples"][0]["phase"], "profiling")
         self.assertIn("[REDACTED]", detail["log_tail"])
         log = await self.client.get(f"/api/agentx/{ident}/artifacts/log")
         self.assertNotIn("test-secret", await log.text())
@@ -66,6 +81,9 @@ print(os.environ[sys.argv[2]], flush=True)
     async def test_scope_validation_and_shared_slot(self):
         bad = await self.client.post("/api/agentx", json={**self.body, "profile": "standard"})
         self.assertEqual(bad.status, 400)
+        for value in ("--no-server-metrics", "http://user:pw@worker:8000/metrics", "http://worker:8000/metrics?token=abc"):
+            bad = await self.client.post("/api/agentx", json={**self.body, "server_metrics_urls": value})
+            self.assertEqual(bad.status, 400)
         self.owner.slot.launch(asyncio.sleep(20))
         reply = await self.client.post("/api/agentx", json=self.body)
         self.assertEqual(reply.status, 409)
