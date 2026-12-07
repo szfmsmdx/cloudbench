@@ -100,6 +100,13 @@ Harness 默认抓取推理端点同源的 `/metrics`。经路由器发压时，�
 
 「停止测试」请求 Harness 中断并导出可用结果；30 秒内仍未退出时清理进程组。停止的结果不作正式成绩。产物保存在 CloudBench 数据目录的 `agentx-harness/`；普通性能查询和导出不混入这类记录。
 
+### 在另一台 CloudBench 查看已完成的回放
+
+1. 在源实例打开已完成的 AgentX 记录，点「下载导入包」。
+2. 在目标实例打开「AgentX 测试」，点页首的「导入记录」，选择 ZIP。导入后会打开原结果，保留 Run ID、指标和已附带的产物。同一 Run ID 不覆盖，不连接原模型端点，也不需要安装 Harness。
+
+从已有归档恢复时，把 CloudBench 记录 JSON（`GET /api/agentx/{id}` 的响应，命名 `formal-result.json`）放在 ZIP 根目录。可一并放入 `profile_export_aiperf.json`、`profile_export.jsonl`、`server_metrics_export.jsonl`、`cloudbench_cache_timeline.json`、`harness.log`；不需要附带数据库、权重或其他部署日志。每包最多 1 GiB，解包后最多 4 GiB。使用反向代理时，往 `/api/agentx/import` 上传大文件还需要代理允许相应的请求体大小和超时。
+
 ## 验证
 
 ```sh
