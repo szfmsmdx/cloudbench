@@ -131,8 +131,12 @@
     opacity: 1;
   }
 }
+@media (min-width: 361px) and (max-width: 460px) {
+  .nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .nav-item { justify-content: center; }
+}
 @media (max-width: 360px) {
-  .nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .nav-item { justify-content: center; min-height: 36px; }
   .nav-context { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }

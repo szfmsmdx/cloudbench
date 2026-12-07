@@ -76,6 +76,10 @@
             <svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>
             <span><span class="nav-context">正确性</span>跑分</span>
           </button>
+          <button class="nav-item" data-view="agentx">
+            <svg class="icon" aria-hidden="true"><use href="#i-stack" /></svg>
+            <span>AgentX<span class="nav-context"> 测试</span></span>
+          </button>
           <button class="nav-item" data-view="prices">
             <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>
             <span>价格<span class="nav-context">目录</span></span>
@@ -304,6 +308,80 @@
                 </table>
               </div>
             </div>
+          </section>
+        </section>
+
+        <section class="view" id="view-agentx">
+          <header class="page-intro">
+            <div class="page-title">
+              <span class="page-emblem" aria-hidden="true"><svg class="icon"><use href="#i-stack" /></svg></span>
+              <h1>AgentX 测试</h1>
+            </div>
+            <p>用官方 Harness 回放 Agent 会话树。并发按活跃树计，不限制单条模型请求的并发。</p>
+          </header>
+          <section class="sheet" aria-labelledby="agentx-config-heading">
+            <header class="sheet-heading quality-sheet-heading">
+              <h2 id="agentx-config-heading">配置回放</h2>
+              <span class="quality-dataset-tag">AgentX Harness</span>
+            </header>
+            <form id="agentx-form" class="form sheet-body">
+              <div class="quality-fields agentx-fields">
+                <label>模型端点
+                  <select name="target_id" required><option value="">请选择端点</option></select>
+                </label>
+                <label>Tokenizer
+                  <input name="tokenizer" placeholder="例如 Qwen/Qwen3.5-4B" required />
+                </label>
+                <label>运行模式
+                  <select name="profile"><option value="smoke">流程试跑</option><option value="standard">正式回放</option></select>
+                </label>
+                <label>轨迹版本
+                  <select name="dataset"><option value="256k">062126 · 256K</option><option value="full">062126 · 原长</option></select>
+                </label>
+                <label>活跃会话树数
+                  <input name="concurrency" type="number" value="1" min="1" max="8" required />
+                </label>
+                <label>正式发压时长 / 秒
+                  <input name="duration_s" type="number" value="60" min="10" max="300" required />
+                </label>
+              </div>
+              <details class="quality-advanced">
+                <summary>上下文与随机种子</summary>
+                <div class="quality-fields">
+                  <label>服务上下文上限 / tokens
+                    <input name="max_context_length" type="number" min="1024" max="4194304" placeholder="留空，不筛选长轨迹" />
+                  </label>
+                  <label>随机种子
+                    <input name="seed" type="number" value="42" min="0" max="4294967295" required />
+                  </label>
+                </div>
+              </details>
+              <p class="field-note" id="agentx-profile-note">试跑最多加载 8 条轨迹，只验证流程，不作为正式成绩。</p>
+              <div class="quality-launch">
+                <button class="primary" type="submit" aria-describedby="agentx-ready" disabled>开始回放 →</button>
+                <p id="agentx-ready" role="status">正在读取 Harness 状态…</p>
+              </div>
+            </form>
+          </section>
+          <section id="agentx-result" class="sheet" aria-labelledby="agentx-title" hidden>
+            <header class="sheet-heading quality-sheet-heading">
+              <h2 id="agentx-title" tabindex="-1">回放结果</h2>
+              <button id="agentx-stop" type="button" class="ghost" hidden>停止测试</button>
+            </header>
+            <div class="sheet-body">
+              <p id="agentx-progress"></p>
+              <p id="agentx-method" class="field-note"></p>
+              <div id="agentx-metrics" class="metric-grid"></div>
+              <div id="agentx-artifacts" class="quality-actions"></div>
+              <details class="quality-method">
+                <summary>运行日志（末尾）</summary>
+                <pre id="agentx-log" class="agentx-log"></pre>
+              </details>
+            </div>
+          </section>
+          <section class="sheet" aria-labelledby="agentx-history-heading">
+            <header class="sheet-heading"><h2 id="agentx-history-heading">AgentX 测试记录</h2></header>
+            <div id="agentx-history"><p class="quality-empty">正在读取测试记录…</p></div>
           </section>
         </section>
 

@@ -2,6 +2,11 @@
 
 先跑起来看 [README](README.md)。找代码看[模块导览](ARCHITECTURE.md)；改统计或发压行为前，对照[指标与运行口径](DESIGN.md)。
 
+## 部署 AgentX
+
+- 预览页面、跑模拟测试或部署不需要 AgentX 的实例时，按普通方式启动，不安装 Harness。
+- 部署需要真实回放的实例时，用 Python 3.11–3.13 执行 `python server.py --with-agentx`。启动器按 [requirements-agentx.txt](requirements-agentx.txt) 在独立环境安装并校验 Harness；不把它加入主依赖。已有独立环境时，按 [README](README.md#agentx-harness) 配置 `CLOUDBENCH_AGENTX_BIN`。
+
 ## 改动边界
 
 - HTTP 层负责校验、运行名额和持久化；worker 只发请求、计时、报告事件。不要让 worker 直接写 SQLite，也不要在浏览器重新计算后端指标。
