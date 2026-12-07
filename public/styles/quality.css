@@ -52,6 +52,10 @@
 .quality-row-arrow, .quality-slash { color: var(--muted); }
 .quality-empty { padding: 16px var(--section-pad); color: var(--muted); }
 .quality-actions .secondary { white-space: nowrap; }
+#view-agentx .agentx-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#view-agentx .sheet + .sheet { margin-top: 16px; }
+@media (max-width: 520px) { #view-agentx .agentx-fields > label:nth-child(-n+2) { grid-column: 1 / -1; } }
+.agentx-log { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 #quality-cancel { color: var(--error-text); }
 #quality-progress { color: var(--muted); }
 #quality-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 20px; margin: 16px 0 0; }

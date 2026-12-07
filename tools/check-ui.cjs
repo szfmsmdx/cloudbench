@@ -70,7 +70,7 @@ fs.mkdirSync(output, { recursive: true });
     await page.locator('[name=max_active_sessions]').fill('2');
     await page.locator('[name=max_inflight_requests]').fill('5');
     await page.getByText('停止条件与引擎指标', { exact: true }).click();
-    await page.locator('[name=duration_s]').fill('900');
+    await page.locator('#run-form [name=duration_s]').fill('900');
     await page.locator('[name=drain_timeout_s]').fill('12');
     await page.locator('[name=require_full_baseline]').check();
     await goto('#run-button');

@@ -80,6 +80,22 @@ CloudBench 和模型分处两地时，可用[双向 TLS 转发脚本](tools/tls-
 2. 在 Lium 映射 22、8443 端口，模型监听 `127.0.0.1:8000`。在模型节点运行 `python3 tls-link.py pod <pod 证书目录>`。
 3. 在 CloudBench 主机运行 `python3 tools/tls-link.py cloud <cloud 证书目录> <Lium IP> <8443 对应的公网端口>`，将模型端点设为 `http://127.0.0.1:28118/v1/chat/completions`。先用少量并发请求验证；测试后停止两端转发，不归档临时密钥。
 
+## AgentX Harness
+
+在侧栏打开「AgentX 测试」，选择已连接的 OpenAI Chat Completions 端点。填模型的 Hugging Face tokenizer、轨迹版本和活跃会话树数。流程试跑最多取 8 条轨迹；正式回放按分钟或小时运行，预热和排空不计入发压时长。旧 AgentX 仍从原来的性能测试入口运行。
+
+部署需要真实回放的实例时，用 Python 3.11–3.13 启动：
+
+```sh
+python server.py --with-agentx
+```
+
+启动器按 [requirements-agentx.txt](requirements-agentx.txt) 安装到独立的 `.venv-agentx`，并检查 `agentx --version`。版本匹配就直接复用。已有独立环境时，把 `CLOUDBENCH_AGENTX_BIN` 指向它的 `agentx`；带开关启动时只校验版本，不改那个环境。不带开关启动不会安装 Harness。
+
+模型端点需要支持流式输出、最终 usage 和 `ignore_eos`。不加载 tokenizer 仓库的自定义代码。
+
+「停止测试」请求 Harness 中断并导出可用结果；30 秒内仍未退出时清理进程组。停止的结果不作正式成绩。在该板块查看独立历史和下载汇总 JSON、逐请求 JSONL、完整日志。产物保存在 CloudBench 数据目录的 `agentx-harness/`；普通性能查询和导出不混入这类记录。
+
 ## 验证
 
 ```sh
@@ -92,6 +108,7 @@ python -m unittest discover -s tests -v
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node tools/check-ui.cjs
+node tools/check-agentx-ui.cjs
 ```
 
 如果已安装 Edge，可跳过浏览器下载，在 PowerShell 设置 `$env:PLAYWRIGHT_CHANNEL = "msedge"` 后运行最后一条命令。代码入口见[模块导览](ARCHITECTURE.md)，改动约定见[维护指南](AGENTS.md)。

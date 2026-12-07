@@ -70,6 +70,7 @@ export function mountNavigation(onChange) {
     $('#view-name').textContent = {
       overview: '工作台概览',
       targets: '模型端点',
+      agentx: 'AgentX 测试',
       quality: '正确性跑分',
       prices: '价格目录',
       history: '测试记录',

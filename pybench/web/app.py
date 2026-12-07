@@ -10,6 +10,7 @@ from pybench.vllm_cache import target_cache_config
 from pybench.workloads import available_datasets, dataset_entry
 from . import ROOT
 from .admission import prepare_run, requested_full_baseline, RunSlot
+from .agentx import AgentX
 from .http import ApiError, body_json, errors, json_response
 from .reports import Reports
 from .storage import Store
@@ -34,6 +35,7 @@ class CloudBench:
         self.supervisor = Supervisor(self.store, self.root, self.credentials, self.slot)
         self.reports = Reports(self.store, self.supervisor.active)
         self.quality = Quality(self.store, self.root, self.credentials, self.slot)
+        self.agentx = AgentX(self.store, data_dir, self.credentials, self.slot)
         # Existing Python integrations can still seed/query a local CloudBench directly.
         self.db = self.store.db
         self.active = self.supervisor.active
@@ -43,6 +45,7 @@ class CloudBench:
         self.app = web.Application(middlewares=[errors], client_max_size=1_000_000)
         self.app.add_routes([
             web.get("/api/state", self.state), web.post("/api/targets", self.targets.create_target),
+            *self.agentx.routes(),
             web.get('/api/quality', self.quality.list_runs), web.post('/api/quality', self.quality.create),
             web.get('/api/quality/{id}', self.quality.get),
             web.get('/api/quality/{id}/export', self.quality.export),
@@ -108,6 +111,7 @@ class CloudBench:
         return json_response({"ok": True})
 
     async def close(self, app):
+        await self.agentx.close()
         await self.quality.close()
         await self.supervisor.close()
         self.credentials.clear()

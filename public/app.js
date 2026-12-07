@@ -5,14 +5,17 @@ import { mountCatalog } from './catalog.js';
 import { mountRunForm } from './run-form.js';
 import { mountRunMonitor } from './run-monitor.js';
 import { mountQuality } from './quality.js';
+import { mountAgentX } from './agentx.js';
 
 // Only server-owned catalog data is shared. Form state, history expansion and
 // polling cursors belong to their respective views.
 let catalog = { targets: [], prices: [], datasets: [], runs: [] };
 const getCatalog = () => catalog;
 const refreshQuality = mountQuality(getCatalog);
+const refreshAgentX = mountAgentX(getCatalog);
 const navigation = mountNavigation((name, id) => {
   if (name === 'quality') refreshQuality().catch(showError);
+  if (name === 'agentx') refreshAgentX().catch(showError);
   if (name === 'report') {
     $('.report-back').focus({ preventScroll: true });
     $('#result-panel').hidden = true;
