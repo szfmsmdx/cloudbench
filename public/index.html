@@ -316,8 +316,11 @@
             <div class="page-title">
               <span class="page-emblem" aria-hidden="true"><svg class="icon"><use href="#i-stack" /></svg></span>
               <h1>AgentX 测试</h1>
+              <button id="agentx-import" type="button" class="secondary" aria-describedby="agentx-import-status">导入记录</button>
             </div>
             <p>用官方 Harness 回放 Agent 会话树。并发按活跃树计，不限制单条模型请求的并发。</p>
+            <input id="agentx-import-file" type="file" accept=".zip,application/zip" hidden>
+            <p id="agentx-import-status" class="field-note" role="status"></p>
           </header>
           <section class="sheet" aria-labelledby="agentx-config-heading">
             <header class="sheet-heading quality-sheet-heading">

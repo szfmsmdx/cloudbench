@@ -1,6 +1,8 @@
 """Run the standalone AgentX Harness without using the legacy replay worker."""
 import asyncio
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+import errno
 import json
 import math
 import os
@@ -9,6 +11,7 @@ import re
 import shutil
 import signal
 import subprocess
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -16,19 +19,13 @@ from aiohttp import web
 
 from pybench.agentx_metrics import latency_metrics, server_telemetry
 from pybench.telemetry import utc_now
+from .agentx_archive import ARTIFACTS, CHUNK, MAX_UPLOAD, pack_archive, unpack_archive
 from .http import ApiError, body_json, json_response, number, required_string
 
 
 DATASETS = {
     "full": "semianalysis_cc_traces_weka_062126",
     "256k": "semianalysis_cc_traces_weka_062126_256k",
-}
-ARTIFACTS = {
-    "summary": "profile_export_aiperf.json",
-    "requests": "profile_export.jsonl",
-    "server_metrics": "server_metrics_export.jsonl",
-    "cache_timeline": "cloudbench_cache_timeline.json",
-    "log": "harness.log",
 }
 KEY_ENV = "CLOUDBENCH_AGENTX_TARGET_KEY"
 ACTIVE = {"running", "stopping"}
@@ -107,6 +104,7 @@ class AgentX:
     def __init__(self, store, data_dir, credentials, slot):
         self.db, self.directory, self.credentials, self.slot = store.db, data_dir / "agentx-harness", credentials, slot
         self.active: Job | None = None
+        self.archive_slot = asyncio.Lock()
         self.executable = os.environ.get("CLOUDBENCH_AGENTX_BIN", "agentx")
         self.db.execute("CREATE TABLE IF NOT EXISTS agentx_harness_runs (id TEXT PRIMARY KEY, data_json TEXT NOT NULL)")
         for record in self.db.execute("SELECT data_json FROM agentx_harness_runs").fetchall():
@@ -117,6 +115,8 @@ class AgentX:
 
     def routes(self):
         return [web.get("/api/agentx", self.list_runs), web.post("/api/agentx", self.create),
+                web.post("/api/agentx/import", self.import_archive),
+                web.get("/api/agentx/{id}/archive", self.export_archive, allow_head=False),
                 web.get("/api/agentx/{id}", self.get), web.post("/api/agentx/{id}/stop", self.stop),
                 web.get("/api/agentx/{id}/artifacts/{name}", self.download)]
 
@@ -166,6 +166,79 @@ class AgentX:
             raise ApiError("Harness 没有导出这项产物", 404)
         return web.FileResponse(path, headers={"Content-Disposition": f'attachment; filename="{path.name}"',
                                                "Cache-Control": "no-store"})
+
+    @asynccontextmanager
+    async def archive_workspace(self):
+        if self.archive_slot.locked():
+            raise ApiError("已有 AgentX 导入或导出正在进行，请稍后再试", 409)
+        async with self.archive_slot:
+            try:
+                self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+                with TemporaryDirectory(prefix=".archive-", dir=self.directory) as folder:
+                    yield Path(folder)
+            except OSError as exc:
+                if exc.errno == errno.ENOSPC:
+                    raise ApiError("AgentX 存储空间不足", 507) from None
+                raise
+
+    async def import_archive(self, request):
+        if (request.content_type != "application/zip"
+                or request.headers.get("Content-Encoding", "identity") != "identity"):
+            raise ApiError("请选择 CloudBench AgentX 的 ZIP 导入包", 415)
+        if request.content_length is not None and request.content_length > MAX_UPLOAD:
+            raise ApiError("AgentX 导入包不能超过 1 GiB", 413)
+        async with self.archive_workspace() as workspace:
+            source, files = workspace / "upload.zip", workspace / "files"
+            received = 0
+            with source.open("xb") as stream:
+                async for chunk in request.content.iter_chunked(CHUNK):
+                    received += len(chunk)
+                    if received > MAX_UPLOAD:
+                        raise ApiError("AgentX 导入包不能超过 1 GiB", 413)
+                    stream.write(chunk)
+            run = await archive_io(unpack_archive, source, files)
+            imported = self.publish_archive(run, files)
+        return json_response({"id": run["id"], "imported": imported}, 201 if imported else 200)
+
+    def publish_archive(self, run, files):
+        ident = run["id"]
+        target = self.directory / ident
+        moved = False
+        try:
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                if self.db.execute("SELECT 1 FROM agentx_harness_runs WHERE id=?", (ident,)).fetchone():
+                    return False
+                if target.exists():
+                    raise ApiError("该 Run ID 已有产物目录，未覆盖原文件", 409)
+                files.rename(target)
+                moved = True
+                self.db.execute("INSERT INTO agentx_harness_runs (id,data_json) VALUES (?,?)",
+                                (ident, json.dumps(run, ensure_ascii=False, allow_nan=False)))
+        except Exception:
+            if moved:
+                target.rename(files)
+            raise
+        return True
+
+    async def export_archive(self, request):
+        run = self.read(request.match_info["id"])
+        if run["status"] != "completed":
+            raise ApiError("只有已完成的记录可以下载导入包", 409)
+        async with self.archive_workspace() as workspace:
+            package = workspace / "record.zip"
+            await archive_io(pack_archive, package, self.directory / run["id"], run)
+            response = web.StreamResponse(headers={
+                "Content-Type": "application/zip", "Content-Length": str(package.stat().st_size),
+                "Content-Disposition": f'attachment; filename="cloudbench-agentx-{run["id"]}.zip"',
+                "Cache-Control": "no-store",
+            })
+            await response.prepare(request)
+            with package.open("rb") as stream:
+                while chunk := stream.read(CHUNK):
+                    await response.write(chunk)
+            await response.write_eof()
+            return response
 
     async def create(self, request):
         body = await body_json(request)
@@ -296,6 +369,16 @@ async def kill_group(process):
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+
+
+async def archive_io(function, *args):
+    # Let the file operation finish before its temporary directory is removed on cancellation.
+    task = asyncio.create_task(asyncio.to_thread(function, *args))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.gather(task, return_exceptions=True)
+        raise
 
 
 def read_summary(path: Path):

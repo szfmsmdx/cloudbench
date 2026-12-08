@@ -59,6 +59,8 @@
 #view-agentx .agentx-measurement { margin: 20px 0; }
 #view-agentx .agentx-measurement h3 { margin: 0 0 8px; }
 #view-agentx .agentx-table { margin: 0; white-space: nowrap; }
+#view-agentx .page-title { flex-wrap: wrap; }
+#agentx-import { margin-inline-start: auto; white-space: nowrap; }
 #quality-cancel { color: var(--error-text); }
 #quality-progress { color: var(--muted); }
 #quality-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 20px; margin: 16px 0 0; }

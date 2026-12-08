@@ -10,10 +10,31 @@ const percentiles = ['p50', 'p90', 'p95', 'p99'];
 const percent = value => value == null ? '—' : fmt(value, 2) + '%';
 const routes = '/api/agentx';
 
+function uploadArchive(file, status) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', routes + '/import');
+    request.responseType = 'json';
+    request.setRequestHeader('Content-Type', 'application/zip');
+    request.upload.onprogress = e => {
+      if (e.lengthComputable) status(`正在上传 ${Math.floor(e.loaded * 100 / e.total)}%`);
+    };
+    request.upload.onload = () => status('上传完成，正在校验导入包…');
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300 && request.response?.id) resolve(request.response);
+      else reject(new Error(request.response?.error ||
+        (request.status === 413 ? '导入包超过上传大小上限。' : `导入失败（HTTP ${request.status}）`)));
+    };
+    request.onerror = () => reject(new Error('上传中断，请检查网络后重试。'));
+    request.send(file);
+  });
+}
+
 export function mountAgentX(getCatalog) {
   const form = $('#agentx-form'), controls = form.elements;
   const results = $('#agentx-result'), history = $('#agentx-history');
   const start = form.querySelector('button[type=submit]'), stop = $('#agentx-stop');
+  const importButton = $('#agentx-import'), importFile = $('#agentx-import-file'), importStatus = $('#agentx-import-status');
   let selected = null, snapshot, timer, fetching = 0, submitting = false, stopped = false, historyVersion;
 
   function enable() {
@@ -104,13 +125,21 @@ export function mountAgentX(getCatalog) {
     $('#agentx-metrics').innerHTML = cards.filter(([key]) => stats[key] != null)
       .map(([key, name, unit, foot]) => metric(name, fmt(stats[key], 2), unit, foot || 'Harness · 不含预热')).join('');
     renderMeasurement(run);
-    $('#agentx-artifacts').replaceChildren(...run.artifacts.map(name => {
+    const links = run.artifacts.map(name => {
       const link = document.createElement('a');
       link.className = 'secondary';
       link.href = routes + '/' + encodeURIComponent(run.id) + '/artifacts/' + encodeURIComponent(name);
       link.textContent = files[name] + ' ↓';
       return link;
-    }));
+    });
+    if (run.status === 'completed') {
+      const bundle = document.createElement('a');
+      bundle.className = 'secondary';
+      bundle.href = routes + '/' + encodeURIComponent(run.id) + '/archive';
+      bundle.textContent = '下载导入包 ↓';
+      links.push(bundle);
+    }
+    $('#agentx-artifacts').replaceChildren(...links);
     $('#agentx-log').textContent = run.log_tail?.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '') || 'Harness 尚未输出日志。';
   }
 
@@ -175,6 +204,29 @@ export function mountAgentX(getCatalog) {
       await refresh();
     } catch (error) { showError(error); stop.disabled = false; }
     finally { stopped = false; }
+  });
+  importButton.addEventListener('click', () => importFile.click());
+  importFile.addEventListener('change', async () => {
+    const file = importFile.files[0];
+    importFile.value = '';
+    if (!file || importButton.disabled) return;
+    const say = message => {
+      if (importStatus.textContent !== message) importStatus.textContent = message;
+    };
+    importButton.disabled = true;
+    say('正在上传导入包…');
+    try {
+      const receipt = await uploadArchive(file, say);
+      selected = receipt.id;
+      say(receipt.imported ? '已导入记录。' : '这条记录已存在，未覆盖。');
+    } catch (error) {
+      say(error.message);
+      return;
+    } finally { importButton.disabled = false; }
+    try {
+      await refresh();
+      if ($('#view-agentx').classList.contains('active')) $('#agentx-title').focus();
+    } catch (error) { toast(`记录已保存，刷新列表失败：${error.message}`, true); }
   });
   return () => {
     setSelectOptions(controls.target_id,
